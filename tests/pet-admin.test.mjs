@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {initState,act,validateRules,DEFAULT_RULES} from "../functions/_lib/pet-game.js";
+import {validateProfile,validateShared} from "../functions/_lib/pet-admin.js";
+import {validateSettings} from "../functions/_lib/manage.js";
+import {defaults} from "../functions/_lib/schema.js";
+const now=Date.UTC(2026,11,31);
+test("configurable rules and zero cooldown, limits server checked",()=>{const rules=validateRules({maxPets:1,actionMs:0,careSeconds:0,dailyActions:0,prices:{food:0},dailyCoins:99});let s=initState(now,rules);s=act(s,"adopt",{species:"cat"},now,undefined,rules).state;assert.throws(()=>act(s,"adopt",{species:"dog"},now,undefined,rules),/pet_limit/);s=act(s,"buy",{item:"food"},now,undefined,rules).state;assert.equal(s.coins,110);assert.equal(s.items.food,11);assert.throws(()=>validateRules({maxPets:1001}),/bad_rule/);});
+test("profile update validates stats and preserves anti-abuse state",()=>{const s=act(initState(now),"adopt",{species:"cat"},now).state;const n=structuredClone(s);n.coins=1234;n.pets[0].xp=300;n.lastDaily="fake";const result=validateProfile(n,s,now+1000);assert.equal(result.coins,1234);assert.equal(result.pets[0].xp,300);assert.equal(result.lastDaily,s.lastDaily);n.pets[0].food=101;assert.throws(()=>validateProfile(n,s,now),/bad_data/);});
+test("shared bounds and large content limits",()=>{assert.equal(validateShared({food:99,happy:90,clean:1,energy:0,xp:1000,cares:0}).xp,1000);assert.throws(()=>validateShared({food:101}),/bad_data/);const x=validateSettings({...defaults,wishMax:10000,commentMax:20000,wishInterval:0,hobbyCommentMax:20000});assert.equal(x.commentMax,20000);assert.equal(x.wishInterval,0);assert.throws(()=>validateSettings({...defaults,commentMax:40000}));});
