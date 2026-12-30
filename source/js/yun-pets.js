@@ -9,7 +9,7 @@ const actions={feed:"🍖",wash:"🫧",play:"🎾",heal:"💊",talk:"💬",strok
 const meterColors={food:"#e6a978",happy:"#d68fb9",clean:"#79becf",energy:"#e6ca74",health:"#83c6a9"};
 let lang=localStorage.getItem("yun-pet-language")||navigator.language.toLowerCase().split("-")[0];if(!locales.includes(lang))lang="en";
 let ruleFields={},adminPage=1,adminMore=false,adminProfile=null;
-let data={enabled:true,state:null,user:null,shared:null,admin:false},tab="home",selectedSpecies="cat",visiting=null,rank=[],adminRows=[],pending=false;
+let data={enabled:true,state:null,user:null,shared:null,admin:false},tab="home",selectedSpecies="cat",visiting=null,rank=[],adminRows=[],pending=false,stateReady=false;
 const t=k=>translate(lang,k),level=x=>1+Math.floor(Math.sqrt(Math.max(0,x||0)/30)),stage=x=>level(x)>=10?"evolved":level(x)>=5?"adult":"baby";
 const rules=()=>data.rules||{maxPets:6,visitsDaily:5,adoptCost:80,breedCost:100,breedLevel:5,breedHealth:60,breedEnergy:35,sharedDaily:1,prices:{},rewards:{}};
 const pet=()=>data.state?.pets.find(p=>p.id===data.state.active);
@@ -50,8 +50,8 @@ function message(k,error=false){const txt=t(k)+(["pet_limit","care_wait","visit_
 function open(id){const d=$(id);d.querySelector(".dialog-status")?.remove();if(!d.open)d.showModal();}
 async function api(action,body,extra=""){const res=await fetch("/api/pets?action="+encodeURIComponent(action)+extra,{credentials:"same-origin",cache:"no-store",...(body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});let j;try{j=await res.json();}catch{throw Error("unavailable");}if(!res.ok)throw Error(j.error||"unavailable");return j;}
 async function run(fn){if(pending)return;pending=true;try{await fn();}catch(e){message(e.message||"unavailable",true);}finally{pending=false;}}
-async function refresh(){data=await api("state");render();if(!data.enabled)message("disabled",true);}
-function requireLogin(){if(!data.user){open("auth-dialog");return false;}return true;}
+async function refresh(){data=await api("state");stateReady=true;if(data.user&&$("auth-dialog").open)$("auth-dialog").close();render();if(!data.enabled)message("disabled",true);}
+function requireLogin(){if(!stateReady){run(refresh);return false;}if(!data.user){open("auth-dialog");return false;}return true;}
 function act(kind,more={},after){if(!requireLogin())return;return run(async()=>{const j=await api("act",{kind,requestId:crypto.randomUUID(),petId:data.state?.active,...more});data.state=j.state;render();if(after)after();message("success");});}
 function adoption(){if(!requireLogin())return;selectedSpecies="cat";$("pet-name").value="";drawSpecies();open("adopt-dialog");}
 function drawSpecies(){$("species-list").replaceChildren();for(const k of species){const b=button("",()=>{selectedSpecies=k;drawSpecies();},false,k===selectedSpecies?"selected":"");const mini=el("div","mini-pet");paint(mini,{species:k});b.append(mini,el("span","",t(k)));$("species-list").append(b);}}
@@ -93,13 +93,13 @@ function downloadJson(value,filename){const u=URL.createObjectURL(new Blob([JSON
 function render(){
  document.documentElement.lang=lang==="zh"?"zh-CN":lang;all("[data-i]").forEach(n=>n.textContent=t(n.dataset.i));$("language").value=lang;
  const r=rules(); for(const e of all('[data-i="adoptRule"]'))e.textContent=t("adopt")+" · "+t("coins")+" "+r.adoptCost+" · "+t("pets")+" "+r.maxPets;for(const e of all('[data-i="breedRule"]'))e.textContent=t("breed")+" · "+t("level")+" ≥"+r.breedLevel+" · "+t("health")+" ≥"+r.breedHealth+" · "+t("energy")+" ≥"+r.breedEnergy+" · "+r.breedCost+" "+t("coins");for(const e of all('[data-i="visitRule"]'))e.textContent=t("visitReward")+" / "+(r.visitsDaily||"∞");for(const e of all('[data-i="sharedTip"]'))e.textContent=t("shared")+" · "+(r.sharedDaily||"∞")+" / "+t("daily");
- $("account").textContent=data.user?data.user.name+" · "+t("logout"):t("login");$("coins").textContent=data.state?.coins??"—";$("pet-count").textContent=(data.state?.pets.length??0)+"/"+rules().maxPets;$("streak").textContent=data.state?.stats.streak??"—";$("admin-tab").hidden=!data.admin;
+ $("account").textContent=data.user?.adminOwner?t("admin"):data.user?data.user.name+" · "+t("logout"):t("login");$("coins").textContent=data.state?.coins??"—";$("pet-count").textContent=(data.state?.pets.length??0)+"/"+rules().maxPets;$("streak").textContent=data.state?.stats.streak??"—";$("admin-tab").hidden=!data.admin;if(!data.admin){adminRows=[];adminProfile=null;if($("admin-profile-dialog").open)$("admin-profile-dialog").close();$("admin-profile-json").value="";$("profile-fields").replaceChildren();if(tab==="admin")selectTab("home");}
  paint($("hero-pet"),pet()||{species:"fox"});drawHome();drawShop();drawShared();drawRank();drawAchievements();drawGallery();drawAdmin();drawSpecies();
 }
-function selectTab(k){tab=k;all("[data-pane]").forEach(n=>n.hidden=n.dataset.pane!==k);all("[data-tab]").forEach(n=>n.classList.toggle("selected",n.dataset.tab===k));if(k==="social")run(loadRank);if(k==="admin")run(loadAdmin);}
+function selectTab(k){if(k==="admin"&&!data.admin)k="home";tab=k;all("[data-pane]").forEach(n=>n.hidden=n.dataset.pane!==k);all("[data-tab]").forEach(n=>n.classList.toggle("selected",n.dataset.tab===k));if(k==="social")run(loadRank);if(k==="admin")run(loadAdmin);}
 async function auth(kind){const form=$("auth-form");if(kind!=="logout"&&!form.reportValidity())return;await run(async()=>{const r=await fetch("/api/hobby-account?action="+kind,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(kind==="logout"?{}:{username:$("username").value,password:$("password").value})});const j=await r.json();if(!r.ok||j.error)throw Error("auth_error");$("password").value="";$("auth-dialog").close();visiting=null;await refresh();message("success");});}
 $("language").onchange=e=>{lang=e.target.value;localStorage.setItem("yun-pet-language",lang);render();};
-$("account").onclick=()=>data.user?auth("logout"):open("auth-dialog");$("auth-form").onsubmit=e=>{e.preventDefault();auth("login");};$("register").onclick=()=>auth("register");
+$("account").onclick=()=>{if(!stateReady)return run(refresh);if(data.user?.adminOwner){location.href="/stars/admin/";return;}return data.user?auth("logout"):open("auth-dialog");};$("auth-form").onsubmit=e=>{e.preventDefault();auth("login");};$("register").onclick=()=>auth("register");
 all("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).close());all("[data-tab]").forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
 $("adopt-hero").onclick=$("adopt-more").onclick=adoption;$("daily-hero").onclick=()=>act("daily");
 $("adopt-form").onsubmit=e=>{e.preventDefault();act("adopt",{species:selectedSpecies,name:$("pet-name").value},()=>$("adopt-dialog").close());};
