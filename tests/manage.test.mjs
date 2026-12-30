@@ -28,7 +28,7 @@ test('settings enforce public switches and limits; search and batch trash restor
  assert.equal((await call('save-settings',{settings:{...defaults,wishEnabled:false,announcement:'hello'}})).status,200);
  assert.equal((await f.req(stars,'action=wish',{content:'new'})).status,403);
  assert.equal((await f.req(stars,'action=config')).data.settings.announcement,'hello');
- assert.equal((await call('save-settings',{settings:{...defaults,wishInterval:0}})).status,400);
+ assert.equal((await call('save-settings',{settings:{...defaults,wishInterval:-1}})).status,400);
  assert.equal((await call('batch',{kind:'wish',ids:[id],operation:'purge'})).status,400);
  await call('batch',{kind:'wish',ids:[id],operation:'trash'});
  assert.equal((await call('batch',{kind:'wish',ids:[id],operation:'purge',confirm:'永久删除'})).status,200);
@@ -51,4 +51,19 @@ test('backup round-trip preserves content and annotations, skips duplicates, rej
 test('error response includes safe nested-cause category, stage and request ID',async()=>{
  const response=await admin({env:{WISH_DB:{prepare(){return {}},async batch(){throw new Error('D1 error',{cause:new Error('no such table: example secret-value')})}}},request:new Request('https://example.test/api/star-admin?action=me')});
  const data=await response.json();assert.equal(data.code,'SCHEMA_MISSING');assert.equal(data.stage,'schema');assert.ok(data.requestId);assert.ok(!JSON.stringify(data).includes('secret-value'));
+});
+
+test('expanded settings permit one character and large content, retain request and text safety bounds',async()=>{
+ const f=fixture(),auth=await setup(f);
+ const settings={...defaults,wishMax:10000,commentMax:20000,wishInterval:0,commentInterval:0,likeInterval:0};
+ assert.equal((await f.req(admin,'action=save-settings',{settings},auth)).status,200);
+ const short=await f.req(stars,'action=wish',{content:'x'});assert.equal(short.status,201);
+ const big=await f.req(stars,'action=wish',{content:'愿'.repeat(10000)});assert.equal(big.status,201);assert.equal(big.data.item.content.length,10000);
+ assert.equal((await f.req(stars,'action=wish',{content:'愿'.repeat(10001)})).status,400);
+ assert.equal((await f.req(stars,'action=comment',{wishId:big.data.item.id,content:'留'.repeat(20000)})).status,201);
+ assert.equal((await f.req(stars,'action=comment',{wishId:big.data.item.id,content:'留'.repeat(20001)})).status,400);
+ assert.equal((await f.req(stars,'action=comment',{wishId:big.data.item.id,content:'x'})).status,201);
+ assert.equal((await f.req(stars,'action=wish',{content:'x'.repeat(262145)})).status,413);
+ assert.equal((await f.req(admin,'action=save-settings',{settings:{...settings,commentMax:30001}},auth)).status,400);
+ assert.equal((await f.req(admin,'action=save-settings',{settings:{...settings,wishInterval:-1}},auth)).status,400);
 });
