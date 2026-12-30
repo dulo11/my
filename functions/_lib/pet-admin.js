@@ -26,7 +26,7 @@ export function validateProfile(input,old,now){
   for(const [k,arr] of [["trait",TRAITS],["palette",PALETTES],["look",LOOKS],["form",FORMS]]){
    const v=p[k]??base[k];if(!arr.includes(v))err();q[k]=v;
   }
-  q.unlocked=integer(p.unlocked??base.unlocked,0,2);q.route=p.route??base.route;
+  q.unlocked=integer(p.unlocked??base.unlocked,0,4);q.regalia=q.unlocked>=3&&(p.regalia??(base.unlocked>=3?base.regalia:true))!==false;q.route=p.route??base.route;
   if(q.unlocked&&!ROUTES.includes(q.route))err();if(!q.unlocked){q.route="";q.form="beast";}
   q.generation=integer(p.generation??base.generation,1,1000000);
   q.parents=list(p.parents??base.parents,2,uuid);

@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 function build(root) {
- const modules = ['illustrations','spirit-art','pet-forms','pet-motion','pets-i18n','pets'];
+ const modules = ['rig','illustrations','spirit-art','pet-forms','pet-motion','pets-i18n','pets'];
  const parts = modules.map(name=>{
   const source = fs.readFileSync(path.join(root,'source/js/yun-'+name+'.js'),'utf8');
   const names = Array.from(source.matchAll(/^export (?:const|function) (\w+)/gm),m=>m[1]).join(',');
@@ -12,6 +12,6 @@ function build(root) {
  return parts.join('\n');
 }
 if (typeof hexo!=='undefined') hexo.extend.generator.register('pet-park-bundle',function(){
- return {path:'js/pet-park-hd-v1.js',data:build(hexo.base_dir)};
+ return {path:'js/pet-park-hd-v2.js',data:build(hexo.base_dir)};
 });
 if (typeof module!=="undefined") module.exports=build;

@@ -1,15 +1,18 @@
+import {mountRig} from "./yun-rig.js?v=2";
 // Independent art layer. Existing SVG stays mounted for lightweight mode and loading errors.
 const colors={fox:'#d9adff',cat:'#c6a4ff',dog:'#ffcd79',rabbit:'#ffb6cd',penguin:'#8ce5ff',dragon:'#77ffdc'};
-const words={zh:['高清立绘','放大','关闭'],en:['HD portrait','Enlarge','Close'],vi:['Ảnh HD','Phóng to','Đóng'],th:['ภาพ HD','ขยาย','ปิด'],ms:['Potret HD','Besarkan','Tutup']};
+const words={zh:['高清关节动画','放大','关闭'],en:['HD portrait','Enlarge','Close'],vi:['Ảnh HD','Phóng to','Đóng'],th:['ภาพ HD','ขยาย','ปิด'],ms:['Potret HD','Besarkan','Tutup']};
 const label=i=>(words[document.documentElement.lang.split('-')[0]]||words.en)[i];
-function zoom(src,title,color){
+function zoom(src,title,color,key,p){
  const d=document.createElement('dialog'),img=new Image(),b=document.createElement('button');
  d.className='spirit-viewer';d.style.setProperty('--glow',color);d.setAttribute('aria-label',title);
- img.src=src;img.alt=title;b.type='button';b.textContent='×';b.setAttribute('aria-label',label(2));
+ d.dataset.secret=String(p.unlocked===4);
+ img.onload=()=>mountRig(img,key,p);img.src=src;img.alt=title;b.type='button';b.textContent='×';b.setAttribute('aria-label',label(2));
  d.append(img,b);document.body.append(d);
- d.onclick=e=>{if(e.target!==img)d.close()};d.onclose=()=>d.remove();d.showModal();
+ d.onclick=e=>{if(e.target===b||e.target===d)d.close()};d.onclose=()=>d.remove();d.showModal();
 }
-export function illustrate(container,frame,kind,title){
+export function illustrate(container,frame,kind,title,p){
+ const key=kind+(p.unlocked>=3&&p.regalia!==false?'-myth':'');
  if(!Object.hasOwn(colors,kind)||container.classList.contains('mini-pet'))return;
  const gallery=container.classList.contains('gallery-portrait'),room=container.classList.contains('room-pet');
  if(!gallery&&!room&&container.id!=='hero-pet')return;
@@ -27,10 +30,11 @@ export function illustrate(container,frame,kind,title){
  img.onload=()=>{
   if(!frame.isConnected)return;
   frame.classList.add('has-illustration');
+  mountRig(img,key,p);
   if(gallery||room){
    const b=document.createElement('button');b.type='button';b.className='spirit-expand';
    b.textContent='⤢';b.setAttribute('aria-label',label(1)+' · '+title);b.title=label(1);
-   b.onclick=e=>{e.stopPropagation();zoom(img.src,title,color)};
+   b.onclick=e=>{e.stopPropagation();zoom(img.src,title,color,key,p)};
    b.onkeydown=e=>e.stopPropagation();
    if(gallery){b.classList.add('whole-card');container.append(b);}
    else container.append(b);
@@ -38,7 +42,7 @@ export function illustrate(container,frame,kind,title){
   if(container.id==='active-pet')displayLabel();
  };
  img.onerror=()=>art.remove();
- img.src='/images/spirits/'+kind+'.webp';
+ img.src='/images/spirits/'+key+'.webp';
 }
 export function displayLabel(){
  const root=document.getElementById('room-scene'),status=document.getElementById('pet-render-status');

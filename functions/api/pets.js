@@ -52,7 +52,7 @@ async function getShared(db,now,rules=DEFAULT_RULES){
  const bornRow=await db.prepare("SELECT value FROM pet_settings WHERE key='shared_born'").first();
  const born=Math.min(now,Number(bornRow?.value)||p.updated_at),bond=Math.min(100,p.cares);
  const fox=normalizeEvolution({id:"community-fox",species:"fox",name:"",born,updated:p.updated_at,bond,trait:"gentle",palette:"rose",look:"feminine",xp:p.xp,food:Math.max(0,p.food-2*ticks),happy:Math.max(0,p.happy-ticks),clean:Math.max(0,p.clean-ticks),energy:Math.max(0,p.energy-ticks),cares:p.cares,interactions:{care:p.cares,talk:0,explore:0}},now);
- const age=Math.floor((now-born)/86400000);if(age>=rules.humanDays&&level(fox.xp)>=rules.humanLevel&&bond>=rules.humanBond){fox.unlocked=1;fox.route="guardian";fox.form="humanoid";}if(fox.unlocked&&age>=rules.awakeDays&&level(fox.xp)>=rules.awakeLevel&&bond>=rules.awakeBond){fox.unlocked=2;fox.rare=true;}fox.growth=growth(fox,now,rules,level(fox.xp));return fox;
+ const age=Math.floor((now-born)/86400000);if(age>=rules.humanDays&&level(fox.xp)>=rules.humanLevel&&bond>=rules.humanBond){fox.unlocked=1;fox.route="guardian";fox.form="humanoid";}if(fox.unlocked&&age>=rules.awakeDays&&level(fox.xp)>=rules.awakeLevel&&bond>=rules.awakeBond){fox.unlocked=2;fox.rare=true;}if(fox.unlocked===2&&age>=rules.mythDays&&level(fox.xp)>=rules.mythLevel&&bond>=rules.mythBond){fox.unlocked=3;fox.regalia=true;}fox.growth=growth(fox,now,rules,level(fox.xp));return fox;
 }
 async function sharedCare(db,userId,type,now,rules){
  const increments={feed:[30,0,0,0],play:[0,30,0,0],wash:[0,0,35,0],sleep:[0,0,0,50]};

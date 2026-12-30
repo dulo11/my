@@ -10,3 +10,25 @@ test("elapsed time advances on read without jobs; legacy state deterministic",()
 test("server rejects premature and unearned routes; unlock, switch, awaken once",()=>{let s=action(initState(start),"adopt",{species:"cat"},start);const p=s.pets[0];p.xp=3000;p.bond=100;p.interactions.care=5;s.items.crystal=1;assert.throws(()=>action(s,"evolve",{route:"guardian"},start+13*d),/evolve_locked/);assert.throws(()=>action(s,"evolve",{route:"dreamer"},start+14*d),/evolve_locked/);s=action(s,"evolve",{route:"guardian"},start+14*d);assert.equal(s.pets[0].form,"humanoid");s=action(s,"form",{form:"beast"},start+14*d);s=action(s,"look",{look:"masculine"},start+14*d);assert.equal(s.pets[0].look,"masculine");assert.throws(()=>action(s,"evolve",{},start+29*d),/awake_locked/);s=action(s,"evolve",{},start+30*d);assert.equal(s.pets[0].unlocked,2);assert.equal(s.pets[0].rare,true);assert.equal(s.items.crystal,0);assert.throws(()=>action(s,"evolve",{},start+31*d),/evolve_locked/);const pub=publicState(s,start+30*d,rules).pets[0];assert.equal(pub.growth.stage,4);assert.equal(pub.bond,undefined);});
 test("interactions increase bond and route progress; inherited traits",()=>{let s=action(initState(start),"adopt",{species:"rabbit"},start);s=action(s,"talk",{},start+1);assert.equal(s.pets[0].interactions.talk,1);assert.ok(s.pets[0].bond>0);const a=s.pets[0],b=makePet("fox","",start);a.palette="snow";b.palette="rose";a.trait="gentle";b.trait="lively";const baby=inherited(a,b,makePet("fox","",start),()=>.1,rules);assert.equal(baby.generation,2);assert.equal(baby.parents.length,2);assert.equal(baby.palette,"snow");assert.equal(baby.trait,"gentle");});
 test("admin updates preserve evolution data and accept legacy inventory",()=>{let s=action(initState(start),"adopt",{species:"dragon"},start);const p=s.pets[0];p.unlocked=1;p.route="guardian";p.form="humanoid";p.bond=78;s.items.crystal=5;const view=safeState(s,start+15*d,rules);view.coins=999;const next=validateProfile(view,s,start+15*d);assert.equal(next.pets[0].born,start);assert.equal(next.pets[0].unlocked,1);assert.equal(next.pets[0].bond,78);assert.equal(next.items.crystal,5);assert.throws(()=>validateRules({humanDays:1}),/bad_rule/);});
+test("myth cost, secret thresholds, wardrobe, public view and admin round trip",()=>{
+ const now=start+46*d;
+ let s=action(initState(start),"adopt",{species:"fox"},start);
+ Object.assign(s.pets[0],{unlocked:2,route:"guardian",bond:100,xp:9000,interactions:{care:10,talk:10,explore:9}});
+ assert.throws(()=>action(s,"regalia",{enabled:true},now),/evolve_locked/);
+ s.items.crystal=2;
+ assert.throws(()=>action(s,"evolve",{},now),/evolve_locked/);
+ s.items.crystal=3;
+ assert.throws(()=>action(s,"evolve",{},start+44*d),/evolve_locked/);
+ s=action(s,"evolve",{},now);
+ assert.equal(s.items.crystal,0);
+ assert.equal(publicState(s,now).pets[0].growth.stage,5);
+ assert.throws(()=>action(s,"evolve",{},now),/evolve_locked/);
+ s.pets[0].interactions.explore++;
+ s=action(s,"evolve",{},now);
+ assert.equal(s.pets[0].regalia,true);
+ assert.throws(()=>action(s,"evolve",{},now),/evolve_locked/);
+ s=action(s,"regalia",{enabled:false},now);
+ const v=validateProfile(safeState(s,now,rules),s,now);
+ assert.equal(v.pets[0].regalia,false);
+ assert.equal(publicState(v,now).pets[0].growth.stage,6);
+});

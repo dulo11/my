@@ -123,7 +123,14 @@ export function act(source,action,input,now,random=()=>crypto.getRandomValues(ne
    const g=growth(p,now,r,level(p.xp));
    if(!p.unlocked){if(!g.canHuman||!ROUTES.includes(input.route)||!g.routes.includes(input.route))fail("evolve_locked");p.unlocked=1;p.route=input.route;p.form="humanoid";}
    else if(p.unlocked===1){if(!g.canAwake||(s.items.crystal||0)<r.crystalCost)fail("awake_locked");s.items.crystal-=r.crystalCost;p.unlocked=2;if(random()<r.awakeningRareChance/100)p.rare=true;p.form="humanoid";}
+   else if(g.canMyth&&(s.items.crystal||0)>=r.mythCrystals){
+    s.items.crystal=(s.items.crystal||0)-r.mythCrystals;p.unlocked=3;p.regalia=true;p.form="humanoid";
+   }else if(g.canSecret){p.unlocked=4;p.rare=true;p.regalia=true;p.form="humanoid";}
    else fail("evolve_locked");break;
+  }
+  case "regalia":{
+   p=active(s,pid);if(p.unlocked<3||typeof input.enabled!=="boolean")fail("evolve_locked");
+   p.regalia=input.enabled;break;
   }
   case "form":{
    p=active(s,pid);if(!p.unlocked||!FORMS.includes(input.form))fail("evolve_locked");p.form=input.form;break;
@@ -191,4 +198,4 @@ export function act(source,action,input,now,random=()=>crypto.getRandomValues(ne
 }
 export function score(s){return s.pets.reduce((total,p)=>total+p.xp,0)+s.achievements.length*30;}
 export function safeState(s,now,r=DEFAULT_RULES){const copy=advance(structuredClone(s),now);delete copy.lastRequest;delete copy.lastAction;for(const p of copy.pets)p.growth=growth(p,now,r,level(p.xp));return copy;}
-export function publicState(s,now,r=DEFAULT_RULES){const p=advance(structuredClone(s),now);return {pets:p.pets.map(({id,species,name,xp,rare,outfit,trait,palette,look,form,route,unlocked,generation,born,interactions,bond})=>({id,species,name,xp,rare,outfit,trait,palette,look,form,route,unlocked,generation,growth:{stage:growth({born,unlocked,interactions,bond},now,r,level(xp)).stage}})),active:p.active,room:p.room,decor:p.decor,score:score(p)};}
+export function publicState(s,now,r=DEFAULT_RULES){const p=advance(structuredClone(s),now);return {pets:p.pets.map(({id,species,name,xp,rare,outfit,trait,palette,look,form,route,unlocked,regalia,generation,born,interactions,bond})=>({id,species,name,xp,rare,outfit,trait,palette,look,form,route,unlocked,regalia,generation,growth:{stage:growth({born,unlocked,interactions,bond},now,r,level(xp)).stage}})),active:p.active,room:p.room,decor:p.decor,score:score(p)};}

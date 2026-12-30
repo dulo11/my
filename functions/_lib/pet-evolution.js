@@ -5,6 +5,7 @@ export const FORMS=["beast","humanoid"];
 export const LOOKS=["feminine","masculine"];
 export const ROUTES=["guardian","dreamer","wanderer"];
 export const GROWTH_RULES={
+ mythDays:[45,0,3650],mythLevel:[15,1,1000],mythBond:[100,0,100],mythCrystals:[3,0,1000],secretCount:[10,0,100000],
  juvenileDays:[3,0,3650],matureDays:[7,0,3650],humanDays:[14,0,3650],awakeDays:[30,0,3650],
  humanLevel:[5,1,1000],awakeLevel:[10,1,1000],humanBond:[50,0,100],awakeBond:[90,0,100],
  bondCare:[3,0,100],bondTalk:[2,0,100],talkSeconds:[60,0,86400],routeActions:[5,0,100000],
@@ -21,7 +22,8 @@ export function normalizeEvolution(p,now){
  p.palette=PALETTES.includes(p.palette)?p.palette:pick(PALETTES,seed>>>4);
  p.look=LOOKS.includes(p.look)?p.look:pick(LOOKS,seed>>>8);
  p.bond=int(p.bond,0,100,Math.min(100,Math.floor((p.xp||0)/20)));
- p.unlocked=int(p.unlocked,0,2,0);
+ p.unlocked=int(p.unlocked,0,4,0);
+ p.regalia=p.unlocked>=3&&p.regalia!==false;
  p.form=p.unlocked&&FORMS.includes(p.form)?p.form:"beast";
  p.route=p.unlocked&&ROUTES.includes(p.route)?p.route:"";
  if(p.unlocked&&!p.route)p.route="guardian";
@@ -34,12 +36,14 @@ export function normalizeEvolution(p,now){
 export function growth(p,now,r,level){
  const age=Math.max(0,Math.floor((now-p.born)/86400000));
  const ageStage=age>=r.matureDays?2:age>=r.juvenileDays?1:0;
- const stage=Math.max(ageStage,p.unlocked===2?4:p.unlocked===1?3:0);
+ const stage=Math.max(ageStage,p.unlocked?2+p.unlocked:0);
  const counts={guardian:p.interactions.care,dreamer:p.interactions.talk,wanderer:p.interactions.explore};
  const routes=ROUTES.filter(k=>counts[k]>=r.routeActions);
  const canHuman=!p.unlocked&&age>=r.humanDays&&level>=r.humanLevel&&p.bond>=r.humanBond&&routes.length>0;
  const canAwake=p.unlocked===1&&age>=r.awakeDays&&level>=r.awakeLevel&&p.bond>=r.awakeBond;
- return {age,stage,routes,counts,canHuman,canAwake,nextDay:p.unlocked===2?null:p.unlocked===1?r.awakeDays:ageStage===2?r.humanDays:ageStage===1?r.matureDays:r.juvenileDays};
+ const canMyth=p.unlocked===2&&age>=r.mythDays&&level>=r.mythLevel&&p.bond>=r.mythBond;
+ const canSecret=p.unlocked===3&&Object.values(counts).every(n=>n>=r.secretCount);
+ return {age,stage,routes,counts,canHuman,canAwake,canMyth,canSecret,nextDay:p.unlocked>=3?null:p.unlocked===2?r.mythDays:p.unlocked===1?r.awakeDays:ageStage===2?r.humanDays:ageStage===1?r.matureDays:r.juvenileDays};
 }
 export function inherited(a,b,baby,random,r){
  baby.generation=Math.min(1000000,Math.max(a.generation,b.generation)+1);baby.parents=[a.id,b.id];

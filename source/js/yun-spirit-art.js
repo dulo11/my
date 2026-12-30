@@ -1,7 +1,7 @@
 // Original layered character art. Only validated game enums enter this renderer.
 let serial=0;
 export function spiritArt(frame,{kind,look,route,stage,sleep,walk,outfit,rare}){
- const id='ys'+(++serial), awake=stage===4, long=look==='feminine', fox=kind==='fox', dragon=kind==='dragon';
+ const id='ys'+(++serial), awake=stage>=4, long=look==='feminine', fox=kind==='fox', dragon=kind==='dragon';
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
  svg.setAttribute('viewBox','0 0 300 270');svg.setAttribute('aria-hidden','true');
  svg.style.cssText='display:block;width:100%;height:100%;overflow:visible;pointer-events:none';
@@ -60,6 +60,12 @@ export function spiritArt(frame,{kind,look,route,stage,sleep,walk,outfit,rare}){
  if(outfit==='crown'||kind==='penguin')head+=path('M131 38 L125 18 L140 27 L150 10 L160 27 L175 18 L169 38Z',gold,ink)+star(150,27,7,gem);
  if(outfit==='bow')head+=path('M111 62 Q79 37 87 76 L111 65 Q134 85 133 48Z','#ff719b',ink)+oval(111,63,6,6,gold);
  if(awake||rare||outfit==='snow')for(let i=0;i<10;i++)front+='<g class="ys-glint" style="animation-delay:-'+i*.41+'s">'+star(i%2?224+i*5:68-i*6,58+i*18,i%3?5:9,outfit==='snow'?milk:i%2?gold:gem)+'</g>';
+ if(frame.dataset.dress==='true'){
+  const stone={fox:'#ff7286',rabbit:'#67e8ab',dog:'#6998ff',cat:'#d6a4ff',penguin:'#9bfaff',dragon:'#ffc148'}[kind];
+  body+=pair(path('M149 153 L116 137 L98 152 L119 149 L127 188 L147 171Z',stone,gold,2))+star(150,154,12,gold)+star(150,154,7,stone);
+  head+=pair(path('M147 48 L115 23 L118 43 L131 56Z',stone,gold,2))+star(150,45,9,gold);
+ }
+ if(stage===6)back+=pair(path('M135 156 Q28 71 28 106 Q35 160 108 187 L68 186 Q97 211 138 195Z','#99f6ff99',gold,2));
  svg.innerHTML=defs+group(oval(150,248,57,7,'#30234232')+group(back+body+group(head,'','ys-head')+front,'','ys-float'),'translate(9 12) scale(.94)','ys-main');
  frame.append(svg);
 

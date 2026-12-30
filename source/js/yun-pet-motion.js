@@ -1,4 +1,4 @@
-import {displayLabel} from "./yun-illustrations.js?v=1";
+import {displayLabel} from "./yun-illustrations.js?v=8";
 // Model keys are species/look/stage, e.g. fox/feminine/4.
 // Only same-origin, administrator-installed assets are loaded.
 const labels={
@@ -107,7 +107,7 @@ export function renderMotion(p,l){
  picker.replaceChildren(...modes.map((k,i)=>new Option(i===3?'Live2D':i===4?(lang==='zh'?'Q 版':'Chibi'):t[i],k)));
  picker.value=mode;picker.setAttribute('aria-label',t[8]);picker.options[3].disabled=!canLive;
  $('pet-motion-bar').hidden=!p;
- scene.dataset.chibi=String(mode==='chibi');scene.dataset.motion=lite?'lite':'on';scene.dataset.awake=String(canLive&&p.growth?.stage===4);
+ scene.dataset.chibi=String(mode==='chibi');scene.dataset.motion=lite?'lite':'on';scene.dataset.awake=String(canLive&&p.growth?.stage>=4);
  scene.tabIndex=p&&!lite?0:-1;
  if(p&&!lite){scene.setAttribute('role','button');scene.setAttribute('aria-label',t[9]);}
  else{scene.removeAttribute('role');scene.removeAttribute('aria-label');}
