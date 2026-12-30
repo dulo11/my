@@ -47,3 +47,10 @@ body[data-yun-theme]:not([data-yun-theme="sakura"]) #content-inner .recent-post-
 .yun-app [hidden]{display:none!important}.yun-app button:disabled{opacity:.55;cursor:wait}
 body[data-yun-theme="stars"],body[data-yun-theme="night"]{--yun-panel:rgba(22,32,55,.94);--font-color:#e9eafa;--card-bg:rgba(22,32,55,.94)}
 #yun-theme-panel input[type=number]{width:100%;box-sizing:border-box}
+
+/* Custom shortcuts live on the lower left; Butterfly's settings/back-to-top remain on the right. */
+#yun-theme-btn{left:max(12px,env(safe-area-inset-left));right:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:46px;height:46px;display:grid;place-items:center;padding:0}
+#yun-theme-panel{left:max(12px,env(safe-area-inset-left));right:auto;bottom:calc(70px + env(safe-area-inset-bottom,0px));max-height:min(70vh,calc(100dvh - 100px));z-index:1102}
+#yun-pet-widget{position:fixed;left:calc(max(12px,env(safe-area-inset-left)) + 56px);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:1099;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#eee4ff;color:#7455bb;box-shadow:0 3px 16px #624b9633;font-size:23px;text-decoration:none;border:1px solid #d6c4ef;line-height:1}
+#yun-pet-widget:focus-visible,#yun-theme-btn:focus-visible{outline:3px solid #7455bb;outline-offset:3px}
+@media(max-width:360px){#yun-theme-btn,#yun-pet-widget{width:42px;height:42px}#yun-pet-widget{left:calc(max(10px,env(safe-area-inset-left)) + 50px)}}
