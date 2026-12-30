@@ -1,10 +1,11 @@
+import {GROWTH_RULES,normalizeEvolution,growth,inherited,bondWith,ROUTES,FORMS,LOOKS} from "./pet-evolution.js";
 // Original pet simulation. Server authority; no client-supplied balances or rewards.
 export const SPECIES=["cat","dog","rabbit","fox","penguin","dragon"];
 export const CATALOG={
  food:{price:5,kind:"consumable",amount:3},
  soap:{price:6,kind:"consumable",amount:3},
  toy:{price:8,kind:"consumable",amount:3},
- medicine:{price:12,kind:"consumable",amount:2},
+ medicine:{price:12,kind:"consumable",amount:2}, crystal:{price:120,kind:"consumable",amount:1},
  bow:{price:35,kind:"outfit"}, crown:{price:100,kind:"outfit"}, scarf:{price:45,kind:"outfit"},
  plant:{price:25,kind:"decor"}, lamp:{price:40,kind:"decor"}, rug:{price:60,kind:"decor"},
  moon:{price:80,kind:"decor"}, lantern:{price:50,kind:"decor",months:[1,2,9,10]}, snow:{price:40,kind:"outfit",months:[12,1,2]}
@@ -12,6 +13,7 @@ export const CATALOG={
 export const ACHIEVEMENTS={first_pet:10,level5:30,care50:40,explore5:30,work5:30,collector:50,breeder:50,visitor:30,streak7:50};
 // All business rules are server validated. Zero disables optional daily/cooldown limits.
 export const RULE_FIELDS={
+ ...GROWTH_RULES,
  maxPets:[6,1,100],maxCoins:[100000,1,1000000000],maxXp:[1000000,1,1000000000],maxItems:[999,1,1000000],
  dailyActions:[100,0,1000000],actionMs:[1200,0,86400000],careSeconds:[20,0,86400],visitsDaily:[5,0,1000],
  adoptCost:[80,0,1000000],breedCost:[100,0,1000000],startCoins:[100,0,1000000000],
@@ -35,6 +37,7 @@ export function validateRules(raw={},base=DEFAULT_RULES){
    const n=raw[field][k];if(!Number.isSafeInteger(n)||n<0||n>1000000)throw new GameError("bad_rule");result[field][k]=n;
   }
  }
+ if(result.juvenileDays>result.matureDays||result.matureDays>result.humanDays||result.humanDays>result.awakeDays||result.humanBond>result.awakeBond||result.humanLevel>result.awakeLevel)throw new GameError("bad_rule");
  return result;
 }
 const clamp=(n,min=0,max=100)=>Math.max(min,Math.min(max,n));
@@ -48,10 +51,10 @@ export function makePet(species,name,now,id=crypto.randomUUID(),rare=false){
  if(!SPECIES.includes(species))fail("bad_species");
  const n=String(name||"").normalize("NFKC").trim();
  if(n&&!/^[\p{L}\p{M}\p{N} _-]{1,20}$/u.test(n))fail("bad_name");
- return {id,species,name:n,xp:0,food:85,happy:80,clean:85,energy:85,health:100,updated:now,lastCare:0,activity:null,outfit:"",rare};
+ return normalizeEvolution({id,species,name:n,xp:0,food:85,happy:80,clean:85,energy:85,health:100,updated:now,born:now,lastCare:0,activity:null,outfit:"",rare},now);
 }
 export function initState(now,r=DEFAULT_RULES){
- return {version:1,coins:Math.min(r.startCoins,r.maxCoins),items:{food:8,soap:4,toy:4,medicine:1},owned:[],decor:[],room:"garden",pets:[],active:"",public:false,
+ return {version:2,coins:Math.min(r.startCoins,r.maxCoins),items:{food:8,soap:4,toy:4,medicine:1,crystal:0},owned:[],decor:[],room:"garden",pets:[],active:"",public:false,
   stats:{care:0,explore:0,work:0,breed:0,visits:0,streak:0},achievements:[],daily:{date:day(now),actions:0,visits:[]},lastDaily:"",lastAction:0,lastRequest:""};
 }
 export function tickPet(p,now){
@@ -67,7 +70,7 @@ export function tickPet(p,now){
 }
 export function advance(s,now){
  if(s.daily.date!==day(now))s.daily={date:day(now),actions:0,visits:[]};
- s.pets.forEach(p=>tickPet(p,now));
+ s.version=2;s.items.crystal??=0;s.pets.forEach(p=>{normalizeEvolution(p,now);tickPet(p,now);});
  return s;
 }
 function active(s,id){const p=s.pets.find(p=>p.id===(id||s.active));if(!p)fail("no_pet");return p;}
@@ -105,11 +108,28 @@ export function act(source,action,input,now,random=()=>crypto.getRandomValues(ne
   }
   case "feed":case "wash":case "play":case "heal":{
    p=active(s,pid);if(p.activity)fail("busy");if(now-p.lastCare<r.careSeconds*1000)fail("care_wait");
-   if(action==="feed"){if(p.food>=96)fail("full");consume(s,"food");p.food=clamp(p.food+r.feedGain);}
-   if(action==="wash"){if(p.clean>=96)fail("full");consume(s,"soap");p.clean=clamp(p.clean+r.washGain);}
-   if(action==="play"){if(p.energy<10)fail("low_energy");if(p.happy>=96)fail("full");consume(s,"toy");p.happy=clamp(p.happy+r.playGain);p.energy=clamp(p.energy-8);}
-   if(action==="heal"){if(p.health>=96)fail("full");consume(s,"medicine");p.health=clamp(p.health+r.healGain);}
-   p.lastCare=now;s.stats.care++;xp(p,r.careXp,r);break;
+   if(action==="feed"){if(p.food>=96)fail("full");consume(s,"food");p.food=clamp(p.food+r.feedGain+(p.route==="guardian"?r.guardianGain:0));}
+   if(action==="wash"){if(p.clean>=96)fail("full");consume(s,"soap");p.clean=clamp(p.clean+r.washGain+(p.route==="guardian"?r.guardianGain:0));}
+   if(action==="play"){if(p.energy<10)fail("low_energy");if(p.happy>=96)fail("full");consume(s,"toy");p.happy=clamp(p.happy+r.playGain+(p.route==="guardian"?r.guardianGain:0));p.energy=clamp(p.energy-8);}
+   if(action==="heal"){if(p.health>=96)fail("full");consume(s,"medicine");p.health=clamp(p.health+r.healGain+(p.route==="guardian"?r.guardianGain:0));}
+   p.lastCare=now;bondWith(p,action,r,now);s.stats.care++;xp(p,r.careXp,r);break;
+  }
+  case "talk":case "stroke":{
+   p=active(s,pid);if(p.activity)fail("busy");if(p.lastInteract&&now-p.lastInteract<r.talkSeconds*1000)fail("talk_wait");
+   bondWith(p,action,r,now);p.happy=clamp(p.happy+2);break;
+  }
+  case "evolve":{
+   p=active(s,pid);if(p.activity)fail("busy");
+   const g=growth(p,now,r,level(p.xp));
+   if(!p.unlocked){if(!g.canHuman||!ROUTES.includes(input.route)||!g.routes.includes(input.route))fail("evolve_locked");p.unlocked=1;p.route=input.route;p.form="humanoid";}
+   else if(p.unlocked===1){if(!g.canAwake||(s.items.crystal||0)<r.crystalCost)fail("awake_locked");s.items.crystal-=r.crystalCost;p.unlocked=2;if(random()<r.awakeningRareChance/100)p.rare=true;p.form="humanoid";}
+   else fail("evolve_locked");break;
+  }
+  case "form":{
+   p=active(s,pid);if(!p.unlocked||!FORMS.includes(input.form))fail("evolve_locked");p.form=input.form;break;
+  }
+  case "look":{
+   p=active(s,pid);if(!p.unlocked||!LOOKS.includes(input.look))fail("evolve_locked");p.look=input.look;break;
   }
   case "sleep":case "work":case "explore":{
    p=active(s,pid);if(p.activity)fail("busy");
@@ -125,7 +145,7 @@ export function act(source,action,input,now,random=()=>crypto.getRandomValues(ne
    const type=p.activity.type;p.activity=null;
    if(type==="sleep"){p.energy=clamp(p.energy+r.sleepGain);p.health=clamp(p.health+r.sleepHealth);}
    if(type==="work"){s.stats.work++;addCoins(s,r.workCoins+Math.min(r.workLevelBonus,level(p.xp)),r);xp(p,r.workXp,r);}
-   if(type==="explore"){s.stats.explore++;addCoins(s,r.exploreCoins+Math.floor(random()*(r.exploreBonus+1)),r);xp(p,r.exploreXp,r);if(random()<r.exploreFoodChance/100)s.items.food=Math.min(Math.max(r.maxItems,s.items.food||0),(s.items.food||0)+r.exploreFood);}
+   if(type==="explore"){p.interactions.explore=Math.min(1000000000,p.interactions.explore+1);s.stats.explore++;addCoins(s,r.exploreCoins+Math.floor(random()*(r.exploreBonus+1))+(p.route==="wanderer"?r.wandererCoins:0),r);xp(p,r.exploreXp,r);if(random()<r.exploreFoodChance/100)s.items.food=Math.min(Math.max(r.maxItems,s.items.food||0),(s.items.food||0)+r.exploreFood);if(random()<r.crystalChance/100)s.items.crystal=Math.min(Math.max(r.maxItems,s.items.crystal||0),(s.items.crystal||0)+1);}
    result="claim_"+type;break;
   }
   case "buy":{
@@ -156,7 +176,7 @@ export function act(source,action,input,now,random=()=>crypto.getRandomValues(ne
    if(s.pets.length>=r.maxPets)fail("pet_limit");
    spend(s,r.breedCost);a.energy-=r.breedEnergyCost;b.energy-=r.breedEnergyCost;
    const baby=makePet(random()<.5?a.species:b.species,"",now,crypto.randomUUID(),random()<r.rareChance/100);
-   s.pets.push(baby);s.active=baby.id;s.stats.breed++;break;
+   inherited(a,b,baby,random,r);s.pets.push(baby);s.active=baby.id;s.stats.breed++;break;
   }
   case "public":s.public=input.enabled===true;break;
   case "visit":{
@@ -170,5 +190,5 @@ export function act(source,action,input,now,random=()=>crypto.getRandomValues(ne
  s.lastAction=now;s.daily.actions++;award(s,r);return {state:s,result};
 }
 export function score(s){return s.pets.reduce((total,p)=>total+p.xp,0)+s.achievements.length*30;}
-export function safeState(s,now){const copy=advance(structuredClone(s),now);delete copy.lastRequest;delete copy.lastAction;return copy;}
-export function publicState(s,now){const p=advance(structuredClone(s),now);return {pets:p.pets.map(({id,species,name,xp,rare,outfit})=>({id,species,name,xp,rare,outfit})),active:p.active,room:p.room,decor:p.decor,score:score(p)};}
+export function safeState(s,now,r=DEFAULT_RULES){const copy=advance(structuredClone(s),now);delete copy.lastRequest;delete copy.lastAction;for(const p of copy.pets)p.growth=growth(p,now,r,level(p.xp));return copy;}
+export function publicState(s,now,r=DEFAULT_RULES){const p=advance(structuredClone(s),now);return {pets:p.pets.map(({id,species,name,xp,rare,outfit,trait,palette,look,form,route,unlocked,generation,born,interactions,bond})=>({id,species,name,xp,rare,outfit,trait,palette,look,form,route,unlocked,generation,growth:{stage:growth({born,unlocked,interactions,bond},now,r,level(xp)).stage}})),active:p.active,room:p.room,decor:p.decor,score:score(p)};}
