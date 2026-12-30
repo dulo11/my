@@ -41,6 +41,7 @@ export async function cached(env, key, query, ttl) {
   return items;
 }
 export async function rate(db, request, action, seconds) {
+  if(seconds===0)return;
   const bytes = new TextEncoder().encode((request.headers.get('CF-Connecting-IP') || 'unknown')+'|'+action);
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(n=>n.toString(16).padStart(2,'0')).join('');
   const now = Date.now();
