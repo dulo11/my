@@ -69,10 +69,10 @@
   });
   const report=el("button","","举报");report.type="button";
   report.addEventListener("click",async()=>{
-   const reason=window.prompt("如有涉及隐私、侵权、攻击或其他不当内容，请填写举报原因（2～90字）。");
+   const reason=window.prompt("如有涉及隐私、侵权、攻击或其他不当内容，请填写举报原因（至少1字，最大字数以后台设置为准）。");
    if(reason===null)return;
    const val=reason.trim();
-   if(val.length<2||val.length>90){status("list-status","举报原因须为 2～90 字。");return;}
+   if(val.length<1||val.length>(window.yunHobbyLimits?.hobbyReportMax||90)){status("list-status","举报原因需至少1字且不超过后台设置。");return;}
    report.disabled=true;
    try{await api("report",{id:item.id,reason:val});status("list-status","举报已记录，管理员可在后台看到举报数量。");}
    catch(e){status("list-status",e.message);}
@@ -120,7 +120,7 @@
  $("prev").addEventListener("click",()=>{if(state.page>1){state.page--;load();}});
  $("next").addEventListener("click",()=>{if(!$("next").disabled){state.page++;load();}});
  const textarea=form.elements.namedItem("body");
- textarea.addEventListener("input",()=>{$("char-count").textContent=textarea.value.length+" / 600";});
+ textarea.addEventListener("input",()=>{$("char-count").textContent=textarea.value.length+" / "+(window.yunHobbyLimits?.hobbyBodyMax||600);});
  let previewURL=null,editId=null;
  function clearImage(){
   if(previewURL)URL.revokeObjectURL(previewURL);
@@ -183,7 +183,7 @@
   editId=post.id;form.elements.namedItem("title").value=post.title||"";
   form.elements.namedItem("body").value=post.body||"";
   form.elements.namedItem("category").value=post.category||"other";
-  $("char-count").textContent=(post.body||"").length+" / 600";
+  $("char-count").textContent=(post.body||"").length+" / "+(window.yunHobbyLimits?.hobbyBodyMax||600);
   clearImage();
   $("hobby-form-title").textContent="✎ 编辑自己的投稿";
   $("hobby-edit-tip").hidden=false;$("edit-cancel").hidden=false;
@@ -192,14 +192,14 @@
   $("post-box").scrollIntoView({behavior:"smooth",block:"start"});
   form.elements.namedItem("title").focus();
  });
- $("edit-cancel").addEventListener("click",()=>{form.reset();clearImage();resetEdit();$("char-count").textContent="0 / 600";});
+ $("edit-cancel").addEventListener("click",()=>{form.reset();clearImage();resetEdit();$("char-count").textContent="0 / "+(window.yunHobbyLimits?.hobbyBodyMax||600);});
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(!form.reportValidity())return;
   const title=form.elements.namedItem("title").value.trim();
   const body=textarea.value.trim();
   const nickname=form.elements.namedItem("nickname").value.trim();
   const category=form.elements.namedItem("category").value;
-  if(title.length<2||body.length<2){status("form-status","标题和内容都至少需要 2 字。");return;}
+  if(title.length<1||body.length<1){status("form-status","标题和内容都至少需要 1 字。");return;}
   const submit=$("submit");submit.disabled=true;submit.textContent="正在上传…";
   try{
    const image=await compactPhoto(file.files?.[0]);
@@ -207,7 +207,7 @@
    if(editId){data.id=editId;data.removeImage=$("remove-old-photo").checked;}
    const response=await api(editId?"edit":"submit",data);
    status("form-status",response.message||"投稿成功，等待审核。");
-   form.reset();clearImage();resetEdit();$("char-count").textContent="0 / 600";
+   form.reset();clearImage();resetEdit();$("char-count").textContent="0 / "+(window.yunHobbyLimits?.hobbyBodyMax||600);
    document.dispatchEvent(new CustomEvent("yun-hobby-submitted"));
   }catch(err){status("form-status",err.message||"上传失败，请稍后再试。");}
   finally{submit.disabled=false;submit.textContent=editId?"保存修改并送审":"✦ 提交分享";}
