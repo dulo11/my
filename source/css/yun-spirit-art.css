@@ -1,0 +1,25 @@
+.form-frame.yun-portrait{width:260px;height:234px;max-width:100%;filter:drop-shadow(0 4px 4px #25153825);pointer-events:none}
+.hero-pet .yun-portrait{width:228px;height:205px}
+.gallery-portrait .yun-portrait{width:100%;height:auto;aspect-ratio:10/9;max-width:216px;transform:none}
+.gallery-portrait{contain:layout;content-visibility:auto}
+.mini-pet .form-frame.yun-portrait{width:62px;height:56px;transform:none;flex:none}
+.yun-portrait svg{stroke-linecap:round;stroke-linejoin:round}
+@keyframes ys-sway{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
+@keyframes ys-rise{to{transform:translateY(-5px)}}
+@keyframes ys-blink{0%,45%,49%,94%,98%,100%{transform:scaleY(1)}47%,96%{transform:scaleY(.065)}}
+@keyframes ys-shimmer{from{opacity:.24;transform:translateY(4px)}to{opacity:1;transform:translateY(-7px)}}
+@keyframes ys-twitch{0%,67%,84%,100%{transform:rotate(0deg)}72%{transform:rotate(-10deg)}78%{transform:rotate(3deg)}}
+.yun-portrait .ys-tail{transform-origin:150px 200px;animation:ys-sway 2.6s ease-in-out infinite alternate}
+.yun-portrait .ys-arm{transform-origin:127px 140px;animation:ys-sway 2s ease-in-out infinite alternate}
+.yun-portrait .ys-wing{transform-origin:130px 175px;animation:ys-sway 1.9s ease-in-out infinite alternate}
+.yun-portrait .ys-head{transform-origin:150px 135px;animation:ys-sway 4s ease-in-out infinite alternate}
+.yun-portrait .ys-ear{transform-origin:115px 71px;animation:ys-twitch 5s infinite}
+.yun-portrait .ys-lock{transform-origin:105px 80px;animation:ys-sway 2.3s ease-in-out infinite alternate}
+.yun-portrait .ys-eye{transform-origin:128px 102px;animation:ys-blink 5.7s infinite}
+.yun-portrait .ys-float,.yun-portrait .ys-halo{animation:ys-rise 2.1s ease-in-out infinite alternate}
+.yun-portrait .ys-glint{animation:ys-shimmer 1.8s ease-in-out infinite alternate}
+.yun-portrait .ys-step{animation:ys-rise .45s infinite alternate}
+.yun-portrait.dozing .ys-head{animation:none;transform:rotate(7deg)}
+.mini-pet .yun-portrait g,.gallery-portrait .yun-portrait .ys-glint{animation:none}
+@media(max-width:700px){.gallery-portrait .yun-portrait{max-width:178px}.room .yun-portrait{width:min(258px,75vw);height:auto;aspect-ratio:10/9}}
+@media(prefers-reduced-motion:reduce){.yun-portrait g{animation:none!important}}
