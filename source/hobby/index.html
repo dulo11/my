@@ -92,7 +92,7 @@
       <h3 id="hobby-form-title">✎ 我的喜欢</h3>
       <p id="hobby-edit-tip" hidden class="form-help">正在编辑自己的投稿。提交后会重新进入待审核状态，原文在审核前不会公开。</p>
       <div class="form-row">
-        <label>我的昵称 <span>选填</span><input name="nickname" maxlength="24" placeholder="匿名收藏家" autocomplete="nickname"></label>
+        <label>我的昵称 <span>选填</span><input name="nickname" maxlength="200" placeholder="匿名收藏家" autocomplete="nickname"></label>
         <label>分享类型 <span>必选</span><select name="category" required>
           <option value="person">🫶 喜欢的人</option>
           <option value="object">🎁 喜欢的物</option>
@@ -101,9 +101,9 @@
           <option value="other">🌈 其他珍藏</option>
         </select></label>
       </div>
-      <label>给它起个名字 <span>2～50 字</span><input name="title" minlength="2" maxlength="50" required placeholder="例如：一句陪我走过低谷的话"></label>
-      <label>说说为什么喜欢 <span>2～600 字</span>
-        <textarea name="body" minlength="2" maxlength="600" required rows="5" placeholder="这份喜欢，对你有什么特别意义？"></textarea>
+      <label>给它起个名字 <span id="title-limit">1～50 字</span><input name="title" minlength="1" maxlength="1000" required placeholder="例如：一句陪我走过低谷的话"></label>
+      <label>说说为什么喜欢 <span id="body-limit">1～600 字</span>
+        <textarea name="body" minlength="1" maxlength="30000" required rows="5" placeholder="这份喜欢，对你有什么特别意义？"></textarea>
       </label>
       <label>留一张小照片 <span>选填 · 自动压缩</span>
         <input id="image-upload" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif">
@@ -155,7 +155,7 @@
       <p id="post-reply-label" hidden></p>
       <button type="button" id="post-reply-cancel" hidden>取消回复</button>
       <label for="post-comment-text">留言 <span>登录后可以评论，评论审核通过后公开</span></label>
-      <textarea id="post-comment-text" minlength="2" maxlength="300" required rows="3" placeholder="分享你的想法（2～300 字）"></textarea>
+      <textarea id="post-comment-text" minlength="1" maxlength="30000" required rows="3" placeholder="分享你的想法"></textarea>
       <button id="post-comment-send" type="submit">发送评论</button>
       <p id="post-comment-status" class="feedback" role="status" aria-live="polite"></p>
     </form>
@@ -169,8 +169,8 @@
     <button type="button" id="community-prev">← 上一页</button><span id="community-page">第 1 页</span><button type="button" id="community-next">下一页 →</button>
   </div>
 </dialog>
-<script defer src="/js/yun-hobby.js?v=20261122-4"></script>
+<script defer src="/js/yun-hobby-limits.js?v=1"></script><script defer src="/js/yun-hobby.js?v=20261231-2"></script>
 <script defer src="/js/yun-hobby-account.js?v=20261122-4"></script>
-<script defer src="/js/yun-hobby-community.js?v=20261122-4"></script>
+<script defer src="/js/yun-hobby-community.js?v=20261231-2"></script>
 </body>
 </html>
