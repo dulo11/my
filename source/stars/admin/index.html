@@ -102,10 +102,10 @@ button:hover{filter:brightness(1.1)}
 <p><label><input type="checkbox" id="select-all">全选本页</label> <span id="selection">已选0条</span></p><div id="bulk"><button data-operation="hidden">批量隐藏</button><button data-operation="visible">批量公开</button><button data-operation="trash">移入回收站</button><button data-operation="restore">恢复</button><button data-operation="purge" class="danger">永久删除</button></div><button id="prev" disabled>上一页</button><span id="page-label">第 1 页</span><button id="next" disabled>下一页</button>
     </section><div id="items"></div>
 <section><h2>星空设置</h2><form id="settings-form"><p><label><input type="checkbox" id="wishEnabled">允许许愿</label> <label><input type="checkbox" id="commentEnabled">允许留言</label> <label><input type="checkbox" id="likeEnabled">允许点赞</label></p>
-<div class="fields"><label>愿望最多字数<input id="wishMax" type="number" min="2" max="1000" required></label><label>留言最多字数<input id="commentMax" type="number" min="2" max="2000" required></label></div>
-<div class="fields"><label>许愿间隔（秒）<input id="wishInterval" type="number" min="1" max="86400" required></label><label>留言间隔（秒）<input id="commentInterval" type="number" min="1" max="86400" required></label><label>点赞间隔（秒）<input id="likeInterval" type="number" min="1" max="86400" required></label></div>
-<label>星空公告<textarea id="announcement" maxlength="1000" placeholder="留空则不显示公告"></textarea></label><button type="submit">保存设置</button></form></section>
-<section><h2>备份与恢复</h2><p class="small">包含愿望、留言、回收站、置顶、回复和星空设置，不含管理员密码或登录信息。</p><button id="backup">导出完整备份</button><input id="backup-file" type="file" accept="application/json,.json"><button id="preview-import">检查备份</button><p id="backup-info" role="status"></p><label><input id="restore-settings" type="checkbox">同时恢复星空设置</label><button id="import" disabled>确认恢复（重复ID跳过）</button><p class="small">中途失败可重新导入，已导入内容会跳过。</p></section>
+<div class="fields"><label>愿望最多字数<input id="wishMax" type="number" min="1" max="30000" required></label><label>留言最多字数<input id="commentMax" type="number" min="1" max="30000" required></label></div>
+<div class="fields"><label>许愿间隔（秒）<input id="wishInterval" type="number" min="0" max="86400" required></label><label>留言间隔（秒）<input id="commentInterval" type="number" min="0" max="86400" required></label><label>点赞间隔（秒）<input id="likeInterval" type="number" min="0" max="86400" required></label></div>
+<p class="small">字数最少1字，最长30000字；间隔0表示禁用业务冷却，安全限制仍生效。列表0表示分页显示全部。</p><label>星空昵称字数<input id="nicknameMax" type="number" min="1" max="200" required></label><label>管理员回复字数<input id="replyMax" type="number" min="1" max="30000" required></label><label>愿望列表总数（0不限）<input id="wishListMax" type="number" min="0" max="1000000" required></label><label>每颗星留言总数（0不限）<input id="commentListMax" type="number" min="0" max="1000000" required></label><h3>爱好板设置</h3><label>爱好板标题字数<input id="hobbyTitleMax" type="number" min="1" max="1000" required></label><label>爱好板正文字数<input id="hobbyBodyMax" type="number" min="1" max="30000" required></label><label>爱好板昵称字数<input id="hobbyNicknameMax" type="number" min="1" max="200" required></label><label>爱好板评论字数<input id="hobbyCommentMax" type="number" min="1" max="30000" required></label><label>举报原因字数<input id="hobbyReportMax" type="number" min="1" max="30000" required></label><label>投稿间隔（秒，0不限）<input id="hobbySubmitInterval" type="number" min="0" max="86400" required></label><label>评论间隔（秒，0不限）<input id="hobbyCommentInterval" type="number" min="0" max="86400" required></label><label>收藏间隔（秒，0不限）<input id="hobbyFavoriteInterval" type="number" min="0" max="86400" required></label><label>单篇评论总数（0不限）<input id="hobbyCommentListMax" type="number" min="0" max="1000000" required></label><label>星空公告<textarea id="announcement" maxlength="30000" placeholder="留空则不显示公告"></textarea></label><button type="submit">保存设置</button></form></section>
+<section><h2>备份与恢复</h2><p><a href="/pets/">🐾 宠物乐园管理（共用当前管理员登录）</a></p><p class="small">包含愿望、留言、回收站、置顶、回复和星空设置，不含管理员密码或登录信息。</p><button id="backup">导出完整备份</button><input id="backup-file" type="file" accept="application/json,.json"><button id="preview-import">检查备份</button><p id="backup-info" role="status"></p><label><input id="restore-settings" type="checkbox">同时恢复星空设置</label><button id="import" disabled>确认恢复（重复ID跳过）</button><p class="small">中途失败可重新导入，已导入内容会跳过。</p></section>
   </div>
   <div id="hobby-panel" hidden>
     <section>
@@ -157,7 +157,7 @@ button:hover{filter:brightness(1.1)}
 </main>
 <script src="/js/yun-hobby-admin-unified.js?v=20261122-4"></script>
 <script src="/js/yun-hobby-comment-admin.js?v=20261122-4"></script>
-<script src="/js/yun-stars-admin.js?v=20261122-4"></script>
+<script src="/js/yun-stars-admin.js?v=20261231-2"></script>
 </body>
 </html>
 
