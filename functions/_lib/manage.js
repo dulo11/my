@@ -5,17 +5,17 @@ const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 export function validateSettings(raw){
  if(!raw||typeof raw!=='object')throw new HttpError(400,'设置格式无效');const s={...defaults};
  for(const k of ['wishEnabled','commentEnabled','likeEnabled']){if(typeof raw[k]!=='boolean')throw new HttpError(400,'开关设置无效');s[k]=raw[k]}
- for(const [k,min,max] of [['wishMax',2,1000],['commentMax',2,2000],['wishInterval',1,86400],['commentInterval',1,86400],['likeInterval',1,86400]]){if(!integer(raw[k],min,max))throw new HttpError(400,k+' 数值超出范围');s[k]=raw[k]}
- if(typeof raw.announcement!=='string'||raw.announcement.length>1000)throw new HttpError(400,'公告最多1000字');s.announcement=raw.announcement;return s;
+ for(const [k,min,max] of [['wishMax',1,30000],['commentMax',1,30000],['wishInterval',0,86400],['commentInterval',0,86400],['likeInterval',0,86400],['nicknameMax',1,200],['replyMax',1,30000],['wishListMax',0,1000000],['commentListMax',0,1000000],['hobbyTitleMax',1,1000],['hobbyBodyMax',1,30000],['hobbyNicknameMax',1,200],['hobbyCommentMax',1,30000],['hobbyReportMax',1,30000],['hobbySubmitInterval',0,86400],['hobbyCommentInterval',0,86400],['hobbyFavoriteInterval',0,86400],['hobbyCommentListMax',0,1000000]]){if(raw[k]===undefined&&!(k in raw))continue;if(!integer(raw[k],min,max))throw new HttpError(400,k+' 数值超出范围');s[k]=raw[k]}
+ if(typeof raw.announcement!=='string'||raw.announcement.length>30000)throw new HttpError(400,'公告最多30000字');s.announcement=raw.announcement;return s;
 }
 const fieldsFor=kind=>kind==='wish'?['id','nickname','content','x','y','created_at','status','likes']:['id','wish_id','nickname','content','created_at','status'];
 function validateRow(kind,row){
- if(!row||!validId(row.id)||typeof row.nickname!=='string'||row.nickname.length>24||typeof row.content!=='string'||row.content.length>(kind==='wish'?1000:2000)||!integer(row.created_at,0,8640000000000000)||!['visible','hidden','deleted'].includes(row.status))throw new HttpError(400,'备份内容格式无效');
+ if(!row||!validId(row.id)||typeof row.nickname!=='string'||row.nickname.length>200||typeof row.content!=='string'||row.content.length>30000||!integer(row.created_at,0,8640000000000000)||!['visible','hidden','deleted'].includes(row.status))throw new HttpError(400,'备份内容格式无效');
  if(kind==='wish'&&(!Number.isFinite(row.x)||row.x<0||row.x>1||!Number.isFinite(row.y)||row.y<0||row.y>1||!integer(row.likes,0,Number.MAX_SAFE_INTEGER)))throw new HttpError(400,'愿望坐标或点赞数无效');
  if(kind==='comment'&&!validId(row.wish_id))throw new HttpError(400,'留言所属愿望无效');
  const meta=row.meta||{};
  if(meta.pinned!==undefined&&![0,1].includes(meta.pinned))throw new HttpError(400,'置顶标记无效');
- if(meta.admin_reply!==undefined&&(typeof meta.admin_reply!=='string'||meta.admin_reply.length>2000))throw new HttpError(400,'回复格式无效');
+ if(meta.admin_reply!==undefined&&(typeof meta.admin_reply!=='string'||meta.admin_reply.length>30000))throw new HttpError(400,'回复格式无效');
  if(meta.previous_status!==undefined&&!['visible','hidden'].includes(meta.previous_status))throw new HttpError(400,'回收站状态无效');
  return {...row,meta:{pinned:meta.pinned||0,admin_reply:meta.admin_reply||'',previous_status:meta.previous_status||'visible',deleted_at:row.status==='deleted'?(integer(meta.deleted_at,0,8640000000000000)?meta.deleted_at:Date.now()):null}};
 }
@@ -27,7 +27,7 @@ export async function manage(db,action,b){
  if(action==='settings')return json({settings:await getSettings(db)});
  if(action==='validate-settings')return json({settings:validateSettings(b.settings)});
  if(action==='save-settings'){
-  const settings=validateSettings(b.settings);await db.batch([db.prepare("INSERT INTO star_settings(key,value) VALUES('site_settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify(settings)),bumpRevision(db)]);return json({ok:true,settings});
+  const settings=validateSettings({...await getSettings(db),...b.settings});await db.batch([db.prepare("INSERT INTO star_settings(key,value) VALUES('site_settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify(settings)),bumpRevision(db)]);return json({ok:true,settings});
  }
  if(action==='list'){
   const kind=b.kind||'wish',table=tableFor(kind),page=Math.max(1,Math.min(100000,Math.floor(Number(b.page)||1))),size=50,clauses=[],args=[];
@@ -60,7 +60,7 @@ export async function manage(db,action,b){
  }
  if(action==='annotate'){
   const kind=b.kind||'wish',table=tableFor(kind);
-  if(!validId(b.id)||typeof b.reply!=='string'||b.reply.length>2000||typeof b.pinned!=='boolean')throw new HttpError(400,'回复最多2000字');
+  if(!validId(b.id)||typeof b.reply!=='string'||b.reply.length>(await getSettings(db)).replyMax||typeof b.pinned!=='boolean')throw new HttpError(400,'回复超过后台设置的字数');
   if(!(await db.prepare('SELECT id FROM '+table+' WHERE id=?').bind(b.id).first()))throw new HttpError(404,'内容不存在');
   await db.batch([db.prepare('INSERT INTO star_content_meta(kind,id,pinned,admin_reply) VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET pinned=excluded.pinned,admin_reply=excluded.admin_reply').bind(kind,b.id,b.pinned?1:0,b.reply),bumpRevision(db)]);return json({ok:true});
  }
