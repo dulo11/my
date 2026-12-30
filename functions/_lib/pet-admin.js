@@ -1,3 +1,4 @@
+import {normalizeEvolution,TRAITS,PALETTES,LOOKS,FORMS,ROUTES} from "./pet-evolution.js";
 import {SPECIES,CATALOG,ACHIEVEMENTS,GameError,initState,makePet,day} from "./pet-game.js";
 const err=()=>{throw new GameError("bad_data");};
 export const integer=(v,lo,hi)=>{if(!Number.isSafeInteger(v)||v<lo||v>hi)err();return v;};
@@ -8,7 +9,7 @@ const list=(x,max,valid)=>{if(!Array.isArray(x)||x.length>max||x.some(v=>!valid(
 export function validateProfile(input,old,now){
  if(!input||typeof input!=="object"||!Array.isArray(input.pets)||input.pets.length>100)err();
  const s=initState(now);s.coins=integer(input.coins,0,1000000000);s.public=bool(input.public);
- s.items=Object.fromEntries(["food","soap","toy","medicine"].map(k=>[k,integer(input.items?.[k],0,1000000)]));
+ s.items=Object.fromEntries(["food","soap","toy","medicine","crystal"].map(k=>[k,integer(input.items?.[k]??(k==="crystal"?0:undefined),0,1000000)]));
  s.owned=list(input.owned,32,k=>typeof k==="string"&&own(CATALOG,k)&&CATALOG[k].kind!=="consumable");
  s.decor=list(input.decor,32,k=>s.owned.includes(k)&&CATALOG[k].kind==="decor");
  if(!["garden","cozy","moon"].includes(input.room))err();s.room=input.room;
@@ -19,6 +20,19 @@ export function validateProfile(input,old,now){
   q.xp=integer(p.xp,0,1000000000);for(const k of ["food","happy","clean","energy","health"])q[k]=integer(p[k],0,100);
   if(p.outfit!==""&&(!s.owned.includes(p.outfit)||CATALOG[p.outfit]?.kind!=="outfit"))err();q.outfit=p.outfit;
   const prev=old.pets.find(v=>v.id===p.id);
+  // Existing v1 backups are accepted; new fields are either validated or inherited.
+  const base=normalizeEvolution({...prev,...(!prev?{id:p.id,updated:now}:{} )},now);
+  q.born=Math.min(now,integer(p.born??base.born,0,now+300000));q.bond=integer(p.bond??base.bond,0,100);
+  for(const [k,arr] of [["trait",TRAITS],["palette",PALETTES],["look",LOOKS],["form",FORMS]]){
+   const v=p[k]??base[k];if(!arr.includes(v))err();q[k]=v;
+  }
+  q.unlocked=integer(p.unlocked??base.unlocked,0,2);q.route=p.route??base.route;
+  if(q.unlocked&&!ROUTES.includes(q.route))err();if(!q.unlocked){q.route="";q.form="beast";}
+  q.generation=integer(p.generation??base.generation,1,1000000);
+  q.parents=list(p.parents??base.parents,2,uuid);
+  q.interactions=Object.fromEntries(["care","talk","explore"].map(k=>[k,integer(p.interactions?.[k]??base.interactions[k],0,1000000000)]));
+  q.lastInteract=base.lastInteract;
+
   // Preserve existing activity unless administrator explicitly clears it.
   if(p.activity!==null){if(!prev?.activity||p.activity.type!==prev.activity.type||p.activity.ends!==prev.activity.ends)err();q.activity=prev.activity;}
   q.lastCare=prev?.lastCare||0;s.pets.push(q);
