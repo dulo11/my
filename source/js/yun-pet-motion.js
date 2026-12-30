@@ -1,3 +1,4 @@
+import {displayLabel} from "./yun-illustrations.js?v=1";
 // Model keys are species/look/stage, e.g. fox/feminine/4.
 // Only same-origin, administrator-installed assets are loaded.
 const labels={
@@ -10,9 +11,9 @@ const labels={
 const $=id=>document.getElementById(id),scene=$('room-scene'),slot=$('active-pet'),picker=$('pet-render'),status=$('pet-render-status');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let mode=localStorage.getItem('yun-render-v1')||'auto',pet,lang='zh',active,version=0,runtime,manifest,visible=true;
-const modes=['auto','lite','interactive','live'];
+const modes=['auto','lite','interactive','live','chibi'];
 if(!modes.includes(mode))mode='auto';
-const say=i=>status.textContent=typeof i==='number'?labels[lang][i]:i;
+const say=i=>{status.textContent=typeof i==='number'?labels[lang][i]:i;if(i===4)displayLabel();};
 function script(src){
  return new Promise((ok,fail)=>{
   const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=fail;document.head.append(s);
@@ -68,6 +69,7 @@ async function loadLive(p,v){
 }
 function point(x,y){
  if(active)active.model.focus(160+x*155,135+y*130);
+ slot.style.setProperty('--aura-x',x*10+'px');slot.style.setProperty('--aura-y',y*8+'px');
  const svg=slot.querySelector('svg');
  if(!svg)return;
  svg.querySelectorAll('.ys-eye').forEach((eye,i)=>{
@@ -102,14 +104,14 @@ export function renderMotion(p,l){
  pet=p;lang=Object.hasOwn(labels,l)?l:'en';const t=labels[lang],v=++version;
  const canLive=!!(p?.unlocked&&p.form==='humanoid');
  const lite=reduced.matches||mode==='lite'||(mode==='auto'&&(navigator.connection?.saveData||navigator.deviceMemory<=2||navigator.hardwareConcurrency<=2));
- picker.replaceChildren(...modes.map((k,i)=>new Option(i===3?'Live2D':t[i],k)));
+ picker.replaceChildren(...modes.map((k,i)=>new Option(i===3?'Live2D':i===4?(lang==='zh'?'Q 版':'Chibi'):t[i],k)));
  picker.value=mode;picker.setAttribute('aria-label',t[8]);picker.options[3].disabled=!canLive;
  $('pet-motion-bar').hidden=!p;
- scene.dataset.motion=lite?'lite':'on';scene.dataset.awake=String(canLive&&p.growth?.stage===4);
+ scene.dataset.chibi=String(mode==='chibi');scene.dataset.motion=lite?'lite':'on';scene.dataset.awake=String(canLive&&p.growth?.stage===4);
  scene.tabIndex=p&&!lite?0:-1;
  if(p&&!lite){scene.setAttribute('role','button');scene.setAttribute('aria-label',t[9]);}
  else{scene.removeAttribute('role');scene.removeAttribute('aria-label');}
- if(!p||lite||!canLive||mode==='interactive'||p.activity?.type==='sleep'){
+ if(!p||lite||!canLive||mode==='interactive'||mode==='chibi'||p.activity?.type==='sleep'){
   dispose();say(lite?3:4);return;
  }
  say(4);loadLive(p,v);

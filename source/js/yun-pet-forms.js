@@ -1,3 +1,4 @@
+import {illustrate} from "./yun-illustrations.js?v=1";
 import {spiritArt} from "./yun-spirit-art.js?v=1";
 // Original layered CSS character artwork. All character data is allowlisted.
 const species=["cat","dog","rabbit","fox","penguin","dragon"],palettes=["amber","snow","lavender","mint","rose","midnight"],looks=["feminine","masculine"],routes=["guardian","dreamer","wanderer"];
@@ -16,6 +17,7 @@ export function paintForm(container,p,t,items){
   spiritArt(frame,{kind,look,route,stage,sleep,walk,outfit:p.outfit,rare:p.rare});
  }
  container.append(frame);
+ if(human&&stage===4&&look==="feminine"&&!sleep)illustrate(container,frame,kind,p.name||t(kind+"_awake"));
 }
 export function localDaylight(now=new Date()){
  const h=now.getHours();return h<6||h>=19?"night":h>=17?"dusk":h<9?"dawn":"day";
