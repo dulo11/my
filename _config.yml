@@ -34,6 +34,7 @@ skip_render:
   - hobby/**/*.html
   - tools/**/*.html
   - themes/**/*.html
+  - pets/**/*.html
 
 # Writing
 new_post_name: :title.md # File name of new posts
