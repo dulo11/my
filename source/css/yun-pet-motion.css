@@ -1,0 +1,12 @@
+#pet-motion-bar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;font-size:.84rem}
+#pet-render{width:auto;max-width:55%;font:inherit;padding:6px 12px;border-radius:12px}
+#room-scene[data-motion=on][role=button]{cursor:pointer}
+#room-scene[data-motion=on]:focus-visible{outline:3px solid #9673cd;outline-offset:3px}
+#room-scene .ys-eye,#room-scene .ys-head{transition:translate .19s ease-out}
+#room-scene[data-motion=lite] #active-pet *{animation:none!important}
+#room-scene.using-live #active-pet{visibility:hidden}
+.yun-live-canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;max-width:100%;object-fit:contain;pointer-events:none;z-index:4}
+.yun-heart{position:absolute;top:27%;left:65%;font:bold 26px system-ui;color:#ff729b;text-shadow:0 1px 3px white;animation:yunHeart .94s ease-out forwards;z-index:5;pointer-events:none}
+@keyframes yunHeart{0%{transform:scale(.5)}45%{transform:translateY(-15px) scale(1.25)}100%{transform:translateY(-44px);opacity:0}}
+#room-scene[data-motion=on][data-awake=true]::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,#fff 1px,transparent 2px) 0 0/73px 89px,radial-gradient(circle,#ffdf97 1px,transparent 2.5px) 20px 0/101px 89px;animation:yunDust 9s linear infinite;opacity:.65}
+@keyframes yunDust{to{background-position:0 -89px,20px -89px}}
