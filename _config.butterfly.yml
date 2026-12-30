@@ -34,9 +34,9 @@ background:
 inject:
   head:
     - <link rel="stylesheet" href="/css/custom.css">
-    - <link rel="stylesheet" href="/css/yun-extras.css">
+    - <link rel="stylesheet" href="/css/yun-extras.css?v=20261231-2">
   bottom:
-    - <script src="/js/yun-pet-widget.js?v=1"></script>
+    - <script src="/js/yun-pet-widget.js?v=2"></script>
     - <script src="/js/sakura.js?v=20261025-2"></script>
     - <script src="/js/yun-themes.js?v=20261025-2"></script>
     - <script src="/js/yun-avatar-cycle.js?v=20261123-3"></script>
