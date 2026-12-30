@@ -1,10 +1,11 @@
+import {ensureSchema,getSettings} from "../_lib/schema.js";
 import {sessionValid} from "./star-admin.js";
 import {ensureHobbyAuthSchema,hobbyUserFromRequest} from "../_lib/hobby-auth.js";
 import {ensureHobbyCommunity,addHobbyNotification} from "../_lib/hobby-community.js";
 /* 爱好板 · Cloudflare Pages + D1，全部投稿先审核 */
 const TYPES=["person","object","quote","memory","other"];
 const STATE=["pending","visible","hidden"];
-const MAX_UPLOAD=165000;
+const MAX_UPLOAD=524288;
 const ready=new WeakMap();
 const ddl=[
 "CREATE TABLE IF NOT EXISTS hobby_posts (id TEXT PRIMARY KEY,nickname TEXT NOT NULL,category TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,image_webp TEXT,status TEXT NOT NULL DEFAULT 'pending',pinned INTEGER NOT NULL DEFAULT 0,likes INTEGER NOT NULL DEFAULT 0,reports INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)",
@@ -40,6 +41,7 @@ async function readBody(req){
  return data;
 }
 async function limit(db,request,action,seconds){
+ if(seconds===0)return;
  const key=action+":"+await ipKey(request);
  const now=Date.now();
  const r=await db.prepare("INSERT INTO hobby_rates(bucket,expires_at) VALUES(?,?) ON CONFLICT(bucket) DO UPDATE SET expires_at=excluded.expires_at WHERE hobby_rates.expires_at <= ?")
@@ -67,7 +69,7 @@ export async function onRequest({request,env}){
   if(!env.WISH_DB)throw new Bad(503,"未绑定 WISH_DB 数据库");
   const db=env.WISH_DB,url=new URL(request.url);
   const action=url.searchParams.get("action")||"list";
-  await schema(db);
+  await schema(db);await ensureSchema(db);const settings=await getSettings(db);
   if(request.method==="GET"&&action==="list"){
    const cat=url.searchParams.get("category")||"all";
    if(cat!=="all"&&!TYPES.includes(cat))throw new Bad(400,"分类不正确");
@@ -102,18 +104,18 @@ export async function onRequest({request,env}){
   sameOrigin(request);
   const body=await readBody(request);
   if(action==="submit"){
-   const category=clean(body.category,24),nickname=clean(body.nickname,24)||"匿名收藏家";
-   const title=clean(body.title,50),content=clean(body.body,600);
+   const category=clean(body.category,24),nickname=clean(body.nickname,settings.hobbyNicknameMax)||"匿名收藏家";
+   const title=clean(body.title,settings.hobbyTitleMax),content=clean(body.body,settings.hobbyBodyMax);
    if(!TYPES.includes(category))throw new Bad(400,"请选择一个有效分类");
-   if(nickname.length>24||title.length<2||title.length>50||content.length<2||content.length>600)
-    throw new Bad(400,"标题 2～50 字，分享内容 2～600 字，昵称最多 24 字");
+   if(nickname.length>settings.hobbyNicknameMax||title.length<1||title.length>settings.hobbyTitleMax||content.length<1||content.length>settings.hobbyBodyMax)
+    throw new Bad(400,"标题、正文或昵称超过后台设置长度（至少1字）");
    if(/https?:\/\/|www\.|(?:t\.me|bit\.ly|tinyurl\.com)/i.test(title+" "+content))
     throw new Bad(400,"为了避免广告和诈骗，暂不支持外部网址");
    const image=imageData(body.image||null);
    await ensureHobbyAuthSchema(db);
    const account=await hobbyUserFromRequest(request,db);
    const displayName=account?account.display_name:nickname;
-   await limit(db,request,"submit",180);
+   await limit(db,request,"submit",settings.hobbySubmitInterval);
    const id=crypto.randomUUID(),now=Date.now();
    const statements=[db.prepare("INSERT INTO hobby_posts(id,nickname,category,title,body,image_webp,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
      .bind(id,displayName,category,title,content,image,now,now)];
@@ -129,9 +131,9 @@ export async function onRequest({request,env}){
    if(!uuid(body.id))throw new Bad(400,"投稿编号无效");
    const owned=await db.prepare("SELECT p.id FROM hobby_post_owners o JOIN hobby_posts p ON p.id=o.post_id WHERE o.post_id=? AND o.user_id=?").bind(body.id,account.id).first();
    if(!owned)throw new Bad(403,"只能编辑自己账号发布的投稿");
-   const category=clean(body.category,24),title=clean(body.title,50),content=clean(body.body,600);
-   if(!TYPES.includes(category)||title.length<2||title.length>50||content.length<2||content.length>600)
-    throw new Bad(400,"标题需 2～50 字、正文需 2～600 字，并选择正确分类");
+   const category=clean(body.category,24),title=clean(body.title,settings.hobbyTitleMax),content=clean(body.body,settings.hobbyBodyMax);
+   if(!TYPES.includes(category)||title.length<1||title.length>settings.hobbyTitleMax||content.length<1||content.length>settings.hobbyBodyMax)
+    throw new Bad(400,"标题或正文超过后台设置长度（至少1字），请选择正确分类");
    if(/https?:\/\/|www\.|(?:t\.me|bit\.ly|tinyurl\.com)/i.test(title+" "+content))throw new Bad(400,"暂不支持外部网址");
    let hasImageChange=false,image=null;
    if(body.removeImage===true){hasImageChange=true;image=null;}
@@ -155,8 +157,8 @@ export async function onRequest({request,env}){
   }
   if(action==="report"){
    const id=body.id;if(!uuid(id))throw new Bad(400,"文章编号无效");
-   const reason=clean(body.reason,90);
-   if(reason.length<2||reason.length>90)throw new Bad(400,"请填写 2～90 字的举报原因");
+   const reason=clean(body.reason,settings.hobbyReportMax);
+   if(reason.length<1||reason.length>settings.hobbyReportMax)throw new Bad(400,"举报原因需1字以上且不超过后台上限");
    const exists=await db.prepare("SELECT id FROM hobby_posts WHERE id=? AND status='visible'").bind(id).first();
    if(!exists)throw new Bad(404,"内容不存在或已下架");
    const ip=await ipKey(request),now=Date.now();
