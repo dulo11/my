@@ -1,4 +1,5 @@
 /* /api/hobby-social — favorites, comments, public profiles, notifications and comment moderation */
+import {ensureSchema,getSettings} from "../_lib/schema.js";
 import {sessionValid} from "./star-admin.js";
 import {schema as ensurePosts} from "./hobby.js";
 import {ensureHobbyAuthSchema,hobbyUserFromRequest,sha} from "../_lib/hobby-auth.js";
@@ -7,18 +8,19 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:
 class HttpError extends Error{constructor(status,message){super(message);this.status=status;}}
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 const pageOf=u=>Math.max(1,Math.min(100,parseInt(u.searchParams.get("page")||"1",10)||1));
-const validContent=s=>typeof s==="string"&&s.trim().length>=2&&s.trim().length<=300;
+const validContent=(s,max)=>typeof s==="string"&&s.trim().length>=1&&s.trim().length<=max;
 async function parseJSON(req){
  if(!/^application\/json/i.test(req.headers.get("content-type")||""))throw new HttpError(415,"只接受 JSON 请求");
- if(Number(req.headers.get("content-length")||0)>4096)throw new HttpError(413,"请求超出大小限制");
+ if(Number(req.headers.get("content-length")||0)>262144)throw new HttpError(413,"请求超出大小限制");
  const reader=req.body?.getReader();if(!reader)throw new HttpError(400,"请求没有正文");
  let n=0,parts=[];while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;
-  if(n>4096){await reader.cancel();throw new HttpError(413,"请求超出大小限制");}parts.push(value);}
+  if(n>262144){await reader.cancel();throw new HttpError(413,"请求超出大小限制");}parts.push(value);}
  const bytes=new Uint8Array(n);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}
  try{const v=JSON.parse(new TextDecoder().decode(bytes));if(v&&typeof v==="object"&&!Array.isArray(v))return v;}
  catch{}throw new HttpError(400,"无效的请求 JSON");
 }
 async function rate(db,request,userId,action,seconds){
+ if(seconds===0)return;
  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
  const bucket=action+":"+userId+":"+await sha(ip),now=Date.now();
  const r=await db.prepare("INSERT INTO hobby_social_rates(bucket,expires_at) VALUES(?,?) ON CONFLICT(bucket) DO UPDATE SET expires_at=excluded.expires_at WHERE hobby_social_rates.expires_at<=?").bind(bucket,now+seconds*1000,now).run();
@@ -40,7 +42,7 @@ export async function onRequest({request,env}){
  try{
   if(!env.WISH_DB)throw new HttpError(503,"数据库未配置");
   const db=env.WISH_DB,url=new URL(request.url),action=url.searchParams.get("action")||"post";
-  await ensurePosts(db);
+  await ensurePosts(db);await ensureSchema(db);const settings=await getSettings(db);
   await ensureHobbyAuthSchema(db);
   await ensureHobbyCommunity(db);
   let user;
@@ -59,8 +61,12 @@ export async function onRequest({request,env}){
    if(action==="comments"){
     await visiblePost(db,url.searchParams.get("id"));
     const id=url.searchParams.get("id");
-    const rows=(await db.prepare("SELECT c.id,c.post_id,c.parent_id,c.user_id,c.body,c.created_at,u.display_name AS username FROM hobby_comments c JOIN hobby_users u ON u.id=c.user_id WHERE c.post_id=? AND c.status='visible' ORDER BY c.created_at ASC LIMIT 100").bind(id).all()).results||[];
-    return json({items:rows});
+    const page=Math.max(1,Math.min(1000000,parseInt(url.searchParams.get("page")||"1",10)||1)),size=50,offset=(page-1)*size;
+    const count=await db.prepare("SELECT COUNT(*) AS total FROM hobby_comments WHERE post_id=? AND status='visible'").bind(id).first();
+    const total=settings.hobbyCommentListMax?Math.min(settings.hobbyCommentListMax,count.total):count.total;
+    const take=Math.max(0,Math.min(size,total-offset));
+    const rows=take?(await db.prepare("SELECT c.id,c.post_id,c.parent_id,c.user_id,c.body,c.created_at,u.display_name AS username FROM hobby_comments c JOIN hobby_users u ON u.id=c.user_id WHERE c.post_id=? AND c.status='visible' ORDER BY c.created_at ASC,c.id ASC LIMIT ? OFFSET ?").bind(id,take,offset).all()).results||[]:[];
+    return json({items:rows,page,hasMore:offset+take<total});
    }
    if(action==="profile"){
     const id=url.searchParams.get("user");
@@ -100,7 +106,7 @@ export async function onRequest({request,env}){
   if(action==="favorite"){
    user=requireUser(await hobbyUserFromRequest(request,db));
    const post=await visiblePost(db,b.id);
-   await rate(db,request,user.id,"favorite",2);
+   await rate(db,request,user.id,"favorite",settings.hobbyFavoriteInterval);
    const found=await db.prepare("SELECT post_id FROM hobby_favorites WHERE user_id=? AND post_id=?").bind(user.id,post.id).first();
    if(found)await db.prepare("DELETE FROM hobby_favorites WHERE user_id=? AND post_id=?").bind(user.id,post.id).run();
    else await db.prepare("INSERT OR IGNORE INTO hobby_favorites(user_id,post_id,created_at) VALUES(?,?,?)").bind(user.id,post.id,Date.now()).run();
@@ -110,7 +116,7 @@ export async function onRequest({request,env}){
   if(action==="comment"){
    user=requireUser(await hobbyUserFromRequest(request,db));
    const post=await visiblePost(db,b.id);
-   if(!validContent(b.body))throw new HttpError(400,"评论需要 2～300 字");
+   if(!validContent(b.body,settings.hobbyCommentMax))throw new HttpError(400,"评论需要 1～"+settings.hobbyCommentMax+" 字");
    const content=b.body.trim();
    if(/https?:\/\/|www\./i.test(content))throw new HttpError(400,"评论暂不支持外部链接");
    let parent=null;
@@ -120,7 +126,7 @@ export async function onRequest({request,env}){
     if(!found)throw new HttpError(404,"回复对象已删除或未审核");
     parent=b.parentId;
    }
-   await rate(db,request,user.id,"comment",30);
+   await rate(db,request,user.id,"comment",settings.hobbyCommentInterval);
    const now=Date.now(),id=crypto.randomUUID();
    await db.prepare("INSERT INTO hobby_comments(id,post_id,user_id,parent_id,body,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(id,post.id,user.id,parent,content,now,now).run();
    return json({ok:true,status:"pending",message:"评论已提交，等待管理员审核"},201);
