@@ -36,6 +36,7 @@ inject:
     - <link rel="stylesheet" href="/css/custom.css">
     - <link rel="stylesheet" href="/css/yun-extras.css">
   bottom:
+    - <script src="/js/yun-pet-widget.js?v=1"></script>
     - <script src="/js/sakura.js?v=20261025-2"></script>
     - <script src="/js/yun-themes.js?v=20261025-2"></script>
     - <script src="/js/yun-avatar-cycle.js?v=20261123-3"></script>
@@ -78,5 +79,6 @@ menu:
   工具箱: /tools/ || fas fa-toolbox
   星空空间: /stars/ || fas fa-star
   爱好板: /hobby/ || fas fa-heart
+  宠物乐园: /pets/ || fas fa-paw
   主题中心: /themes/ || fas fa-palette
 
