@@ -34,6 +34,16 @@ async function readBody(req,limit=2048){
  let data;try{data=JSON.parse(new TextDecoder().decode(buf));}catch{fail("format");}
  if(!data||typeof data!=="object"||Array.isArray(data))fail("format");return data;
 }
+// The site administrator has a persistent game identity, not a hobby login.
+async function adminOwner(db){
+ let row=await db.prepare("SELECT value FROM pet_settings WHERE key='admin_owner_id'").first();
+ if(!row){
+  await db.prepare("INSERT OR IGNORE INTO pet_settings(key,value) VALUES('admin_owner_id',?)").bind(crypto.randomUUID()).run();
+  row=await db.prepare("SELECT value FROM pet_settings WHERE key='admin_owner_id'").first();
+ }
+ if(!uuid(row?.value))fail("unavailable",503);
+ return {id:row.value,display_name:"管理员",adminOwner:true};
+}
 const profile=(db,id)=>db.prepare("SELECT * FROM pet_profiles WHERE user_id=?").bind(id).first();
 async function getShared(db,now,rules=DEFAULT_RULES){
  const p=await db.prepare("SELECT * FROM pet_shared WHERE id=1").first();
@@ -65,8 +75,8 @@ export async function onRequest({request,env}){
   if(!env.WISH_DB)fail("unavailable",503);
   const db=env.WISH_DB,url=new URL(request.url),action=url.searchParams.get("action")||"state",now=Date.now();
   await ensure(db);await ensureHobbyAuthSchema(db);
-  const user=await hobbyUserFromRequest(request,db);
-  const isAdmin=()=>sessionValid(request,db);
+  const admin=await sessionValid(request,db);
+  const user=await hobbyUserFromRequest(request,db)||(admin?await adminOwner(db):null);
   const setting=await db.prepare("SELECT value FROM pet_settings WHERE key='enabled'").first();
   const enabled=setting?.value!=="0";
   const rawRules=await db.prepare("SELECT value FROM pet_settings WHERE key='rules'").first();
@@ -75,22 +85,22 @@ export async function onRequest({request,env}){
   if(request.method==="GET"){
    if(action==="state"){
     const row=user?await profile(db,user.id):null;
-    return response({enabled,rules,user:user?{id:user.id,name:user.display_name}:null,state:row?safeState(JSON.parse(row.state),now,rules):null,hidden:!!row?.hidden,
-      shared:await getShared(db,now,rules),admin:await isAdmin()});
+    return response({enabled,rules,user:user?{id:user.id,name:user.display_name,adminOwner:!!user.adminOwner}:null,state:row?safeState(JSON.parse(row.state),now,rules):null,hidden:!!row?.hidden,
+      shared:await getShared(db,now,rules),admin});
    }
    if(action==="rank"){
     if(!enabled)fail("disabled",503);
-    const rows=(await db.prepare("SELECT p.user_id,p.score,u.display_name FROM pet_profiles p JOIN hobby_users u ON u.id=p.user_id WHERE p.public=1 AND p.hidden=0 ORDER BY p.score DESC,p.user_id LIMIT ?").bind(rules.rankSize).all()).results||[];
+    const rows=(await db.prepare("SELECT p.user_id,p.score,COALESCE(u.display_name,'管理员') AS display_name FROM pet_profiles p LEFT JOIN hobby_users u ON u.id=p.user_id WHERE (u.id IS NOT NULL OR p.user_id=(SELECT value FROM pet_settings WHERE key='admin_owner_id')) AND p.public=1 AND p.hidden=0 ORDER BY p.score DESC,p.user_id LIMIT ?").bind(rules.rankSize).all()).results||[];
     return response({items:rows.map(x=>({id:x.user_id,name:x.display_name,score:x.score}))});
    }
    if(action==="visit"){
     if(!enabled)fail("disabled",503);
     const id=url.searchParams.get("id");if(!uuid(id))fail("bad_target");
-    const row=await db.prepare("SELECT p.state,u.display_name FROM pet_profiles p JOIN hobby_users u ON u.id=p.user_id WHERE p.user_id=? AND p.public=1 AND p.hidden=0").bind(id).first();
+    const row=await db.prepare("SELECT p.state,COALESCE(u.display_name,'管理员') AS display_name FROM pet_profiles p LEFT JOIN hobby_users u ON u.id=p.user_id WHERE (u.id IS NOT NULL OR p.user_id=(SELECT value FROM pet_settings WHERE key='admin_owner_id')) AND p.user_id=? AND p.public=1 AND p.hidden=0").bind(id).first();
     if(!row)fail("private",404);return response({id,name:row.display_name,...publicState(JSON.parse(row.state),now,rules)});
    }
    if(action==="admin"||action==="admin-profile"||action==="admin-audit"||action==="admin-export"){
-    if(!await isAdmin())fail("forbidden",403);
+    if(!admin)fail("forbidden",403);
     if(action==="admin-profile"){
      const id=url.searchParams.get("id");if(!uuid(id))fail("bad_target");const row=await profile(db,id);if(!row)fail("no_pet",404);
      return response({id,rev:row.rev,state:safeState(JSON.parse(row.state),now,rules),hidden:!!row.hidden});
@@ -106,16 +116,16 @@ export async function onRequest({request,env}){
      return response({items:rows.slice(0,50),hasMore:rows.length>50});
     }
     const q=(url.searchParams.get("q")||"").trim().slice(0,200);
-    const rows=(await db.prepare("SELECT p.user_id,p.public,p.hidden,p.score,u.display_name FROM pet_profiles p JOIN hobby_users u ON u.id=p.user_id WHERE (?='' OR instr(lower(u.display_name),lower(?))>0 OR p.user_id=?) ORDER BY p.updated_at DESC,p.user_id LIMIT 51 OFFSET ?").bind(q,q,q,(page-1)*50).all()).results||[];
+    const rows=(await db.prepare("SELECT p.user_id,p.public,p.hidden,p.score,COALESCE(u.display_name,'管理员') AS display_name FROM pet_profiles p LEFT JOIN hobby_users u ON u.id=p.user_id WHERE (u.id IS NOT NULL OR p.user_id=(SELECT value FROM pet_settings WHERE key='admin_owner_id')) AND (?='' OR instr(lower(COALESCE(u.display_name,'管理员')),lower(?))>0 OR p.user_id=?) ORDER BY p.updated_at DESC,p.user_id LIMIT 51 OFFSET ?").bind(q,q,q,(page-1)*50).all()).results||[];
     return response({enabled,rules,ruleFields:RULE_FIELDS,shared:await getShared(db,now,rules),items:rows.slice(0,50),hasMore:rows.length>50});
    }
    fail("bad_action",404);
   }
   if(request.method!=="POST")fail("method",405);
-  if(action==="admin"&&!await isAdmin())fail("forbidden",403);
+  if(action==="admin"&&!admin)fail("forbidden",403);
   const input=await readBody(request,action==="admin"?786432:2048);
   if(action==="admin"){
-    if(!await isAdmin())fail("forbidden",403);
+    if(!admin)fail("forbidden",403);
     if(input.kind==="enabled"&&typeof input.enabled==="boolean"){
       await db.batch([db.prepare("INSERT INTO pet_settings(key,value) VALUES('enabled',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(input.enabled?"1":"0"),audit("enabled","park",{enabled:input.enabled})]);return response({ok:true});
     }
