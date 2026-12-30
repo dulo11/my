@@ -1,3 +1,4 @@
+import {renderMotion} from "./yun-pet-motion.js?v=1";
 import {translate,locales} from "./yun-pets-i18n.js?v=3";
 import {paintForm,localDaylight} from "./yun-pet-forms.js?v=2";
 const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
@@ -57,7 +58,7 @@ function adoption(){if(!requireLogin())return;selectedSpecies="cat";$("pet-name"
 function drawSpecies(){$("species-list").replaceChildren();for(const k of species){const b=button("",()=>{selectedSpecies=k;drawSpecies();},false,k===selectedSpecies?"selected":"");const mini=el("div","mini-pet");paint(mini,{species:k});b.append(mini,el("span","",t(k)));$("species-list").append(b);}}
 function activity(){const p=pet(),node=$("activity");node.replaceChildren();if(!p?.activity)return;const secs=Math.max(0,Math.ceil((p.activity.ends-Date.now())/1000));node.append(el("span","",t(p.activity.type)+" · "+Math.floor(secs/60)+":"+String(secs%60).padStart(2,"0")+" "),button(t("claim"),()=>act("claim"),secs>0));}
 function drawHome(){
- const s=data.state,p=pet();drawRoom("room-scene","room-decor","active-pet",s,p);
+ const s=data.state,p=pet();drawRoom("room-scene","room-decor","active-pet",s,p);renderMotion(p,lang);
  $("pet-state").textContent=p?displayStage(p):t("first");$("rename").disabled=!p;
  info($("pet-info"),p);bars($("bars"),p);drawEvolution(p);$("care-actions").replaceChildren();for(const [k,v] of Object.entries(actions)){const b=button("",()=>act(k),!p||!!p.activity);b.append(el("span","",v),document.createTextNode(t(k)));$("care-actions").append(b);}activity();
  $("pet-list").replaceChildren();for(const p of s?.pets||[]){const row=el("div","pet-list-item"),mini=el("div","mini-pet");paint(mini,p);const n=el("div");n.append(el("b","",name(p)),el("div","muted",t("level")+" "+level(p.xp)+" · "+displayStage(p)));row.append(mini,n,button(p.id===s.active?"✓":t("select"),()=>act("select",{petId:p.id}),p.id===s.active));$("pet-list").append(row);}
