@@ -53,13 +53,13 @@ function renderPost(){
  $("post-favorite").disabled=post.status!=="visible";
  $("post-comment-send").disabled=post.status!=="visible";
 }
-async function renderComments(serial){
- const list=$("post-comments");list.replaceChildren();
+async function renderComments(serial,page=1){
+ const list=$("post-comments");if(page===1)list.replaceChildren();else list.querySelector("[data-more-comments]")?.remove();
  if(!post||post.status!=="visible")return;
  try{
-  const r=await api("comments",undefined,{id:post.id});
+  const r=await api("comments",undefined,{id:post.id,page});
   if(serial!==dialogSerial)return;
-  if(!r.items.length)list.append(make("p","还没有公开评论，来留下第一条吧。"));
+  if(!r.items.length&&page===1)list.append(make("p","还没有公开评论，来留下第一条吧。"));
   const byId=new Map(r.items.map(item=>[item.id,item]));
   for(const item of r.items){
    const card=make("div",undefined,"community-comment");
@@ -80,6 +80,7 @@ async function renderComments(serial){
    },"reply-btn"));
    list.append(card);
   }
+  if(r.hasMore){const more=button("查看更多评论",()=>{more.disabled=true;renderComments(serial,page+1);});more.dataset.moreComments="1";list.append(more);}
  }catch(e){status("post-comment-status",e.message);}
 }
 async function openPost(id,changeURL=true){
@@ -219,7 +220,7 @@ $("post-reply-cancel").addEventListener("click",()=>{
 $("post-comment-form").addEventListener("submit",async e=>{
  e.preventDefault();if(!post||loginNeeded())return;
  const body=$("post-comment-text").value.trim();
- if(body.length<2||body.length>300){status("post-comment-status","评论需 2～300 字");return;}
+ if(body.length<1||body.length>(window.yunHobbyLimits?.hobbyCommentMax||300)){status("post-comment-status","评论需1字以上且不超过后台限制");return;}
  const b=$("post-comment-send");b.disabled=true;
  try{
   const result=await api("comment",{id:post.id,body,parentId:replyTo});
