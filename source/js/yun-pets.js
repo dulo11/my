@@ -1,5 +1,5 @@
 import {translate,locales} from "./yun-pets-i18n.js?v=3";
-import {paintForm,localDaylight} from "./yun-pet-forms.js?v=1";
+import {paintForm,localDaylight} from "./yun-pet-forms.js?v=2";
 const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
 const species=["cat","dog","rabbit","fox","penguin","dragon"];
 const items={food:[5,3,"🍖"],soap:[6,3,"🧼"],toy:[8,3,"🧸"],medicine:[12,2,"💊"],crystal:[120,1,"💎"],bow:[35,0,"🎀"],crown:[100,0,"👑"],scarf:[45,0,"🧣"],plant:[25,0,"🪴"],lamp:[40,0,"🪔"],rug:[60,0,"🧶"],moon:[80,0,"🌙"],lantern:[50,0,"🏮",[1,2,9,10]],snow:[40,0,"❄️",[12,1,2]]};
