@@ -1,7 +1,8 @@
 import {ensureHobbyAuthSchema,hobbyUserFromRequest} from "../_lib/hobby-auth.js";
 import {sessionValid} from "./star-admin.js";
-import {initState,makePet,act,day,score,safeState,publicState,CATALOG,GameError,DEFAULT_RULES,RULE_FIELDS,validateRules} from "../_lib/pet-game.js";
+import {initState,makePet,act,day,score,safeState,publicState,CATALOG,GameError,DEFAULT_RULES,level,RULE_FIELDS,validateRules} from "../_lib/pet-game.js";
 
+import {normalizeEvolution,growth} from "../_lib/pet-evolution.js";
 import {validateProfile,validateShared} from "../_lib/pet-admin.js";
 const ready=new WeakMap();
 const DDL=[
@@ -18,7 +19,7 @@ const fail=(code,status=400)=>{throw new GameError(code,status);};
 const uuid=x=>typeof x==="string"&&/^[0-9a-f-]{36}$/i.test(x);
 async function ensure(db){
  if(!ready.has(db))ready.set(db,(async()=>{
-   await db.batch([...DDL.map(q=>db.prepare(q)),db.prepare("INSERT OR IGNORE INTO pet_shared VALUES(1,85,80,85,85,0,0,?)").bind(Date.now())]);
+   await db.batch([...DDL.map(q=>db.prepare(q)),db.prepare("INSERT OR IGNORE INTO pet_shared VALUES(1,85,80,85,85,0,0,?)").bind(Date.now()),db.prepare("INSERT OR IGNORE INTO pet_settings(key,value) SELECT 'shared_born',CAST(updated_at AS TEXT) FROM pet_shared WHERE id=1")]);
  })().catch(e=>{ready.delete(db);throw e;}));
  await ready.get(db);
 }
@@ -34,11 +35,14 @@ async function readBody(req,limit=2048){
  if(!data||typeof data!=="object"||Array.isArray(data))fail("format");return data;
 }
 const profile=(db,id)=>db.prepare("SELECT * FROM pet_profiles WHERE user_id=?").bind(id).first();
-async function getShared(db,now){
+async function getShared(db,now,rules=DEFAULT_RULES){
  const p=await db.prepare("SELECT * FROM pet_shared WHERE id=1").first();
  if(!p)return null;
  const ticks=Math.max(0,Math.floor((now-p.updated_at)/900000));
- return {species:"fox",name:"",food:Math.max(0,p.food-2*ticks),happy:Math.max(0,p.happy-ticks),clean:Math.max(0,p.clean-ticks),energy:Math.max(0,p.energy-ticks),xp:p.xp,cares:p.cares};
+ const bornRow=await db.prepare("SELECT value FROM pet_settings WHERE key='shared_born'").first();
+ const born=Math.min(now,Number(bornRow?.value)||p.updated_at),bond=Math.min(100,p.cares);
+ const fox=normalizeEvolution({id:"community-fox",species:"fox",name:"",born,updated:p.updated_at,bond,trait:"gentle",palette:"rose",look:"feminine",xp:p.xp,food:Math.max(0,p.food-2*ticks),happy:Math.max(0,p.happy-ticks),clean:Math.max(0,p.clean-ticks),energy:Math.max(0,p.energy-ticks),cares:p.cares,interactions:{care:p.cares,talk:0,explore:0}},now);
+ const age=Math.floor((now-born)/86400000);if(age>=rules.humanDays&&level(fox.xp)>=rules.humanLevel&&bond>=rules.humanBond){fox.unlocked=1;fox.route="guardian";fox.form="humanoid";}if(fox.unlocked&&age>=rules.awakeDays&&level(fox.xp)>=rules.awakeLevel&&bond>=rules.awakeBond){fox.unlocked=2;fox.rare=true;}fox.growth=growth(fox,now,rules,level(fox.xp));return fox;
 }
 async function sharedCare(db,userId,type,now,rules){
  const increments={feed:[30,0,0,0],play:[0,30,0,0],wash:[0,0,35,0],sleep:[0,0,0,50]};
@@ -54,7 +58,7 @@ async function sharedCare(db,userId,type,now,rules){
  xp=MIN(MAX(xp,?),xp+?),cares=cares+1,updated_at=? WHERE id=1 AND EXISTS(SELECT 1 FROM pet_shared_daily_v2 WHERE user_id=? AND token=?)`)
  .bind(now,f,now,h,now,c,now,e,rules.maxXp,rules.sharedXp,now,userId,token)];
  const res=await db.batch(queries);if(!res[0].meta?.changes)fail("shared_daily",409);
- return getShared(db,now);
+ return getShared(db,now,rules);
 }
 export async function onRequest({request,env}){
  try{
@@ -71,8 +75,8 @@ export async function onRequest({request,env}){
   if(request.method==="GET"){
    if(action==="state"){
     const row=user?await profile(db,user.id):null;
-    return response({enabled,rules,user:user?{id:user.id,name:user.display_name}:null,state:row?safeState(JSON.parse(row.state),now):null,hidden:!!row?.hidden,
-      shared:await getShared(db,now),admin:await isAdmin()});
+    return response({enabled,rules,user:user?{id:user.id,name:user.display_name}:null,state:row?safeState(JSON.parse(row.state),now,rules):null,hidden:!!row?.hidden,
+      shared:await getShared(db,now,rules),admin:await isAdmin()});
    }
    if(action==="rank"){
     if(!enabled)fail("disabled",503);
@@ -83,19 +87,19 @@ export async function onRequest({request,env}){
     if(!enabled)fail("disabled",503);
     const id=url.searchParams.get("id");if(!uuid(id))fail("bad_target");
     const row=await db.prepare("SELECT p.state,u.display_name FROM pet_profiles p JOIN hobby_users u ON u.id=p.user_id WHERE p.user_id=? AND p.public=1 AND p.hidden=0").bind(id).first();
-    if(!row)fail("private",404);return response({id,name:row.display_name,...publicState(JSON.parse(row.state),now)});
+    if(!row)fail("private",404);return response({id,name:row.display_name,...publicState(JSON.parse(row.state),now,rules)});
    }
    if(action==="admin"||action==="admin-profile"||action==="admin-audit"||action==="admin-export"){
     if(!await isAdmin())fail("forbidden",403);
     if(action==="admin-profile"){
      const id=url.searchParams.get("id");if(!uuid(id))fail("bad_target");const row=await profile(db,id);if(!row)fail("no_pet",404);
-     return response({id,rev:row.rev,state:safeState(JSON.parse(row.state),now),hidden:!!row.hidden});
+     return response({id,rev:row.rev,state:safeState(JSON.parse(row.state),now,rules),hidden:!!row.hidden});
     }
     const page=Math.max(1,Math.min(1000000,parseInt(url.searchParams.get("page")||"1",10)||1));
     if(action==="admin-export"){
      const after=url.searchParams.get("after")||"";if(after&&!uuid(after))fail("bad_target");
      const rows=(await db.prepare("SELECT user_id,state,hidden,rev FROM pet_profiles WHERE user_id>? ORDER BY user_id LIMIT 11").bind(after).all()).results||[];
-     return response({items:rows.slice(0,10).map(row=>({id:row.user_id,state:safeState(JSON.parse(row.state),now),hidden:!!row.hidden,rev:row.rev})),hasMore:rows.length>10,next:rows.slice(0,10).at(-1)?.user_id||""});
+     return response({items:rows.slice(0,10).map(row=>({id:row.user_id,state:safeState(JSON.parse(row.state),now,rules),hidden:!!row.hidden,rev:row.rev})),hasMore:rows.length>10,next:rows.slice(0,10).at(-1)?.user_id||""});
     }
     if(action==="admin-audit"){
      const rows=(await db.prepare("SELECT id,kind,target,created_at FROM pet_admin_audit ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?").bind((page-1)*50).all()).results||[];
@@ -103,7 +107,7 @@ export async function onRequest({request,env}){
     }
     const q=(url.searchParams.get("q")||"").trim().slice(0,200);
     const rows=(await db.prepare("SELECT p.user_id,p.public,p.hidden,p.score,u.display_name FROM pet_profiles p JOIN hobby_users u ON u.id=p.user_id WHERE (?='' OR instr(lower(u.display_name),lower(?))>0 OR p.user_id=?) ORDER BY p.updated_at DESC,p.user_id LIMIT 51 OFFSET ?").bind(q,q,q,(page-1)*50).all()).results||[];
-    return response({enabled,rules,ruleFields:RULE_FIELDS,shared:await getShared(db,now),items:rows.slice(0,50),hasMore:rows.length>50});
+    return response({enabled,rules,ruleFields:RULE_FIELDS,shared:await getShared(db,now,rules),items:rows.slice(0,50),hasMore:rows.length>50});
    }
    fail("bad_action",404);
   }
@@ -133,7 +137,7 @@ export async function onRequest({request,env}){
      const old=JSON.parse(row.state),next=validateProfile(input.state,old,now);
      const log=JSON.stringify({coinsBefore:old.coins,coinsAfter:next.coins,petCountBefore:old.pets.length,petCountAfter:next.pets.length});
      const res=await db.batch([db.prepare("INSERT INTO pet_admin_audit(id,kind,target,detail,created_at) SELECT ?,'profile',?,?,? WHERE EXISTS(SELECT 1 FROM pet_profiles WHERE user_id=? AND rev=?)").bind(crypto.randomUUID(),input.id,log,now,input.id,row.rev),db.prepare("UPDATE pet_profiles SET state=?,public=?,score=?,rev=rev+1,updated_at=? WHERE user_id=? AND rev=?").bind(JSON.stringify(next),next.public?1:0,score(next),now,input.id,row.rev)]);
-     if(!res[1].meta?.changes)fail("conflict",409);return response({ok:true,rev:row.rev+1,state:safeState(next,now)});
+     if(!res[1].meta?.changes)fail("conflict",409);return response({ok:true,rev:row.rev+1,state:safeState(next,now,rules)});
     }
     fail("bad_action");
   }
@@ -154,7 +158,7 @@ export async function onRequest({request,env}){
   }
   if(row.hidden)fail("forbidden",403);
   const s=JSON.parse(row.state);
-  if(s.lastRequest===input.requestId)return response({state:safeState(s,now),result:input.kind});
+  if(s.lastRequest===input.requestId)return response({state:safeState(s,now,rules),result:input.kind});
   if(input.kind==="visit"){
    if(!uuid(input.target)||input.target===user.id)fail("bad_target");
    const target=await db.prepare("SELECT user_id FROM pet_profiles WHERE user_id=? AND public=1 AND hidden=0").bind(input.target).first();if(!target)fail("private",404);
@@ -162,6 +166,6 @@ export async function onRequest({request,env}){
   const next=act(s,String(input.kind),input,now,undefined,rules);next.state.lastRequest=input.requestId;
   const updated=await db.prepare("UPDATE pet_profiles SET state=?,public=?,score=?,rev=rev+1,updated_at=? WHERE user_id=? AND rev=? AND hidden=0").bind(JSON.stringify(next.state),next.state.public?1:0,score(next.state),now,user.id,row.rev).run();
   if(!updated.meta?.changes)fail("conflict",409);
-  return response({state:safeState(next.state,now),result:next.result});
+  return response({state:safeState(next.state,now,rules),result:next.result});
  }catch(e){if(e instanceof GameError)return response({error:e.code},e.status);console.error("pet API",String(e));return response({error:"unavailable"},503);}
 }
