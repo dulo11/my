@@ -90,7 +90,7 @@ export async function onRequest({request, env}) {
     if (request.method !== 'POST') return json({error:'方法不支持'}, 405);
     sameOrigin(request);
     stage='request-body';
-    const b = await readBody(request);stage=action;
+    const b = await readBody(request, 2097152);stage=action;
     const password = String(b.password || '');
 
     if (action === 'setup') {
