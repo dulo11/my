@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),c=$('sky'),ctx=c.getContext('2d'),box=c.parentElement;
 let w=0,h=0,stars=[],meteors=[],wishes=[],page=1,more=true,galaxy=false,t=0,selected=null,loading=false,version=null,detailRequest=0;
-let config={wishEnabled:true,commentEnabled:true,likeEnabled:true,wishMax:100,commentMax:200};
+let commentPage=1,commentRevision=null;let config={wishEnabled:true,commentEnabled:true,likeEnabled:true,wishMax:100,commentMax:200};
 const CACHE='yun-public-wishes-v2',reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const status=s=>$('wish-status').textContent=s;
 async function call(action,method='GET',data){
@@ -45,19 +45,27 @@ async function load(reset=false){
 try{const cached=JSON.parse(localStorage.getItem(CACHE)||'null');if(Array.isArray(cached?.items)&&Date.now()-cached.time<172800000){wishes=cached.items;renderList();status('正在显示本地缓存，等待同步…')}}catch{}
 function line(text,parent){const p=document.createElement('p');p.textContent=text;parent.append(p)}
 async function openStar(a){
- selected=a;const ticket=++detailRequest;$('star-detail').hidden=false;$('star-name').textContent='⭐ '+a.nickname;$('star-text').textContent=a.content;$('star-reply').hidden=!a.admin_reply;$('star-reply').textContent=a.admin_reply?'管理员回复：'+a.admin_reply:'';$('star-time').textContent=new Date(a.created_at).toLocaleString()+' · ❤️ '+(a.likes||0);$('star-comments').replaceChildren();
+ selected=a;const ticket=++detailRequest;$('star-detail').hidden=false;$('star-name').textContent='⭐ '+a.nickname;$('star-text').textContent=a.content;$('star-reply').hidden=!a.admin_reply;$('star-reply').textContent=a.admin_reply?'管理员回复：'+a.admin_reply:'';$('star-time').textContent=new Date(a.created_at).toLocaleString()+' · ❤️ '+(a.likes||0);$('star-comments').replaceChildren();commentPage=1;commentRevision=null;$('comments-more').hidden=true;
  $('star-detail').scrollIntoView({behavior:reduced.matches?'auto':'smooth',block:'start'});
- try{const j=await call('comments','GET',{wish:a.id});if(ticket!==detailRequest)return;
- if(!j.items.length)line('暂无留言',$('star-comments'));for(const x of j.items){line((x.pinned?'📌 ':'')+x.nickname+'：'+x.content,$('star-comments'));if(x.admin_reply)line('管理员回复：'+x.admin_reply,$('star-comments'))};
- }catch(e){if(ticket===detailRequest)line('加载留言失败：'+e.message,$('star-comments'))}
+ await loadComments(a,ticket);
 }
+async function loadComments(a,ticket){
+ const btn=$('comments-more');btn.disabled=true;
+ try{const j=await call('comments','GET',{wish:a.id,page:commentPage});if(ticket!==detailRequest)return;
+ if(commentPage>1&&commentRevision!==j.revision){await openStar(a);return;}
+ commentRevision=j.revision;
+ if(!j.items.length&&commentPage===1)line('暂无留言',$('star-comments'));for(const x of j.items){line((x.pinned?'📌 ':'')+x.nickname+'：'+x.content,$('star-comments'));if(x.admin_reply)line('管理员回复：'+x.admin_reply,$('star-comments'));}
+ commentPage++;btn.hidden=!j.hasMore;
+ }catch(e){if(ticket===detailRequest)line('加载留言失败：'+e.message,$('star-comments'))}finally{btn.disabled=false;}
+}
+$('comments-more').onclick=()=>{if(selected)loadComments(selected,detailRequest);};
 c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const a=wishes.map(v=>({v,d:Math.hypot(v.x*w-x,v.y*h-y)})).sort((a,b)=>a.d-b.d)[0];if(a&&a.d<24)openStar(a.v);else{stars.push({x,y,r:3,p:1});if(stars.length>300)stars.shift();paint()}});
 $('meteor').onclick=()=>shoot(25);$('galaxy').onclick=()=>{galaxy=!galaxy;paint()};$('reload').onclick=()=>load(true);$('more').onclick=()=>load();
-$('send').onclick=async()=>{const content=$('wish').value.trim(),nickname=$('nickname').value.trim();if(content.length<2)return status('请至少输入两个字');$('send').disabled=true;try{const j=await call('wish','POST',{content,nickname});wishes.unshift(j.item);remember();renderList();$('wish').value='';shoot(18);status('许愿成功！已保存到共享数据库')}catch(e){status(e.message)}finally{$('send').disabled=!config.wishEnabled}};
+$('send').onclick=async()=>{const content=$('wish').value.trim(),nickname=$('nickname').value.trim();if(content.length<1)return status('请至少输入一个字');$('send').disabled=true;try{const j=await call('wish','POST',{content,nickname});wishes.unshift(j.item);remember();renderList();$('wish').value='';shoot(18);status('许愿成功！已保存到共享数据库')}catch(e){status(e.message)}finally{$('send').disabled=!config.wishEnabled}};
 $('star-like').onclick=async()=>{if(!selected)return;const target=selected;$('star-like').disabled=true;try{const j=await call('like','POST',{wishId:target.id});target.likes=j.likes;remember();if(selected?.id===target.id)$('star-time').textContent=new Date(target.created_at).toLocaleString()+' · ❤️ '+j.likes}catch(e){status(e.message)}finally{$('star-like').disabled=!config.likeEnabled}};
-$('comment-send').onclick=async()=>{if(!selected)return;const target=selected,content=$('comment-text').value.trim();if(content.length<2)return status('留言请至少输入两个字');$('comment-send').disabled=true;try{await call('comment','POST',{wishId:target.id,content,nickname:$('nickname').value});if(selected?.id===target.id){$('comment-text').value='';await openStar(target)}status('留言成功')}catch(e){status(e.message)}finally{$('comment-send').disabled=!config.commentEnabled}};
+$('comment-send').onclick=async()=>{if(!selected)return;const target=selected,content=$('comment-text').value.trim();if(content.length<1)return status('留言请至少输入一个字');$('comment-send').disabled=true;try{await call('comment','POST',{wishId:target.id,content,nickname:$('nickname').value});if(selected?.id===target.id){$('comment-text').value='';await openStar(target)}status('留言成功')}catch(e){status(e.message)}finally{$('comment-send').disabled=!config.commentEnabled}};
 $('save').onclick=()=>{paint();const a=document.createElement('a');a.download='yun-stars.png';a.href=c.toDataURL('image/png');a.click()};
-async function configure(){try{const r=await call('config');config=r.settings;$('announcement').hidden=!config.announcement;$('announcement').textContent=config.announcement;$('wish').maxLength=config.wishMax;$('comment-text').maxLength=config.commentMax;for(const [id,key] of [['send','wishEnabled'],['star-like','likeEnabled'],['comment-send','commentEnabled']]){$(id).disabled=!config[key];$(id).title=config[key]?'':'管理员已暂停此功能'}}catch(e){status('设置加载失败：'+e.message)}}
+async function configure(){try{const r=await call('config');config=r.settings;$('announcement').hidden=!config.announcement;$('announcement').textContent=config.announcement;$('nickname').maxLength=config.nicknameMax;$('wish').maxLength=config.wishMax;$('comment-text').maxLength=config.commentMax;for(const [id,key] of [['send','wishEnabled'],['star-like','likeEnabled'],['comment-send','commentEnabled']]){$(id).disabled=!config[key];$(id).title=config[key]?'':'管理员已暂停此功能'}}catch(e){status('设置加载失败：'+e.message)}}
 configure();load(true);
 })();
 
