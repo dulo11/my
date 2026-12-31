@@ -1,4 +1,4 @@
-import {mountFoxRig} from "./yun-fox-rig.js?v=1";
+import {mountFoxRig} from "./yun-fox-rig.js?v=2";
 import {displayLabel} from "./yun-illustrations.js?v=8";
 // Model keys are species/look/stage, e.g. fox/feminine/4.
 // Only same-origin, administrator-installed assets are loaded.

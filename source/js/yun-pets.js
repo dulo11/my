@@ -1,4 +1,4 @@
-import {renderMotion} from "./yun-pet-motion.js?v=10";
+import {renderMotion} from "./yun-pet-motion.js?v=11";
 import {translate,locales} from "./yun-pets-i18n.js?v=8";
 import {paintForm,localDaylight} from "./yun-pet-forms.js?v=8";
 const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];

@@ -31,7 +31,7 @@ function sprite(img){
  return dst;
 }
 function shader(gl,type,code){const s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
-function makeTailRenderer(texture){
+function makeGLRenderer(texture){
  const canvas=makeCanvas(),g=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
  if(!g)throw Error('WebGL unavailable');
  const program=g.createProgram();
@@ -71,6 +71,50 @@ function makeTailRenderer(texture){
   }
   g.bufferSubData(g.ARRAY_BUFFER,0,vertices);g.drawElements(g.TRIANGLES,idx.length,g.UNSIGNED_SHORT,0);
  },dispose(){g.deleteTexture(tex);g.deleteBuffer(buffer);g.deleteBuffer(indices);g.deleteProgram(program);g.getExtension('WEBGL_lose_context')?.loseContext()}};
+}
+// Software skinning uses the same four-bone pose. Adjacent strips share
+// their edge positions, so tails bend on devices where WebGL is disabled.
+function makeCanvasRenderer(texture){
+ const canvas=makeCanvas(),c=canvas.getContext('2d'),strips=18;
+ function point(chain,spec,u,v){
+  const seg=u*4,j=Math.min(3,Math.floor(seg)),f=seg-j;
+  const a=chain.points[j],b=chain.points[j+1],ang=mix(chain.angles[j],chain.angles[Math.min(3,j+1)],f),offset=(v-.5)*spec.width;
+  return {x:mix(a.x,b.x,f)+Math.cos(ang)*offset,y:mix(a.y,b.y,f)+Math.sin(ang)*offset};
+ }
+ // Map each source triangle affinely into the articulated strip. The
+ // source texture is sampled directly, avoiding runtime asset duplication.
+ function tri(sx,sy,sw,sh,a,b,d,flip,second){
+  c.save();
+  // Draw with a subpixel overlap to avoid hairline cracks between triangles.
+  const cx=(a.x+b.x+d.x)/3,cy=(a.y+b.y+d.y)/3;
+  c.beginPath();
+  for(const [i,p] of [a,b,d].entries()){const vx=p.x-cx,vy=p.y-cy,l=Math.hypot(vx,vy)||1;const x=p.x+.95*vx/l,y=p.y+.95*vy/l;if(i)c.lineTo(x,y);else c.moveTo(x,y)}
+  c.closePath();c.clip();
+  const m11=(b.x-a.x)/sw,m12=(b.y-a.y)/sw,m21=(d.x-a.x)/sh,m22=(d.y-a.y)/sh;
+  c.setTransform(m11,m12,m21,m22,a.x,a.y);
+  if(flip){c.translate(sw,0);c.scale(-1,1)}
+  if(second){c.translate(sw,sh);c.rotate(Math.PI)}
+  const top=Math.max(0,sy-5),bottom=Math.min(texture.height,sy+sh+5);
+  c.drawImage(texture,sx,top,sw,bottom-top,0,top-sy,sw,bottom-top);c.restore();
+ }
+ return {canvas,backend:'Canvas',draw(chains){
+  c.clearRect(0,0,W,H);
+  for(let k=0;k<9;k++){
+   const spec=FOX_CHAINS[k],chain=chains[k],sw=texture.width,sh=texture.height/strips;
+   for(let j=0;j<strips;j++){
+    const v0=j/strips,v1=(j+1)/strips;
+    const a=point(chain,spec,v1,0),b=point(chain,spec,v1,1),d=point(chain,spec,v0,0),e=point(chain,spec,v0,1);
+    const sy=texture.height-(j+1)*sh;
+    // Left and right triangles map the same source rectangle, one reversed.
+    tri(0,sy,sw,sh,a,b,d,spec.mirror<0,false);
+    tri(0,sy,sw,sh,e,d,b,spec.mirror<0,true);
+   }
+  }
+ },dispose(){}};
+}
+function makeTailRenderer(texture){
+ try{const gl=makeGLRenderer(texture);gl.backend='WebGL';return gl}
+ catch(error){console.info('Fox rig WebGL fallback:',String(error));return makeCanvasRenderer(texture)}
 }
 // Four separately damped joints per tail, motion propagates down the chain.
 export function stepFoxChains(chains,t,dt,mode,gaze,impulse){
@@ -155,12 +199,14 @@ export const mountFoxRig=async (host,options={})=>{
  const gl=makeTailRenderer(sprite(tail)), body=bodyLayers(front), canvas=makeCanvas(),ctx=canvas.getContext('2d'),chains=createFoxChains();
  canvas.className='fox-rig-canvas';canvas.setAttribute('aria-hidden','true');
  const state={mode:presets.has(options.mode)?options.mode:'idle',gazeX:0,gazeY:0,impulse:0,still:matchMedia('(prefers-reduced-motion: reduce)').matches};
- let frame=0,disposed=false,last=0,time=0,visible=true,paused=false,dirty=true,targetX=0,targetY=0;
+ let frame=0,disposed=false,last=0,time=0,visible=true,paused=false,dirty=true,targetX=0,targetY=0,painted=0;
  host.append(canvas);
  const draw=now=>{
   frame=0;if(disposed)return;
   if(!host.isConnected){destroy();return}
   if(document.hidden||!visible){last=0;return}
+  if(gl.backend==='Canvas'&&!dirty&&now-painted<40){frame=requestAnimationFrame(draw);return}
+  painted=now;
   const dt=last?clamp((now-last)/1000,0,.05):1/60;last=now;
   if(!paused&&!state.still){time+=dt;state.impulse*=Math.exp(-dt*2.8);state.gazeX=mix(state.gazeX,targetX,Math.min(1,dt*10));state.gazeY=mix(state.gazeY,targetY,Math.min(1,dt*10));}
   if(!paused&&!state.still||dirty){
@@ -182,5 +228,5 @@ export const mountFoxRig=async (host,options={})=>{
  observer?.observe(host);
  function destroy(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);observer?.disconnect();host.removeEventListener('pointermove',aim);host.removeEventListener('pointerleave',reset);host.removeEventListener('pointerdown',tap);document.removeEventListener('visibilitychange',visibility);mq.removeEventListener?.('change',reduced);gl.dispose();canvas.remove()}
  redraw();
- return {canvas,setMode(mode){if(presets.has(mode)){state.mode=mode;state.impulse=mode==='happy'?1:0;redraw()}},pause(value){paused=value;last=0;redraw()},destroy};
+ return {canvas,backend:gl.backend,setMode(mode){if(presets.has(mode)){state.mode=mode;state.impulse=mode==='happy'?1:0;redraw()}},pause(value){paused=value;last=0;redraw()},destroy};
 }
