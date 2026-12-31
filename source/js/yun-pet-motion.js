@@ -1,5 +1,5 @@
 import {mountFoxRig} from "./yun-fox-rig.js?v=2";
-import {mountSeamlessFox} from "./yun-fox-seamless.js?v=4";
+import {mountSeamlessFox} from "./yun-fox-seamless.js?v=5";
 import {displayLabel} from "./yun-illustrations.js?v=8";
 // Model keys are species/look/stage, e.g. fox/feminine/4.
 // Only same-origin, administrator-installed assets are loaded.
@@ -135,10 +135,10 @@ export function renderMotion(p,l){
   if(activeFox&&foxRenderer===chosenFox){scene.classList.add('using-fox-rig');activeFox.setMode(foxMode(p));activeFox.setTailState?.(tailState);tailPicker.hidden=chosenFox!=='v3';describe();return}
   disposeFox();const h=document.createElement('div');h.className='fox-rig-host';scene.append(h);foxHost=h;foxRenderer=chosenFox;say(7);
   const mount=chosenFox==='v3'?mountSeamlessFox:mountFoxRig;
-  mount(h,{mode:foxMode(p),tail:tailState}).then(rig=>{
+  mount(h,{mode:foxMode(p),tail:tailState,onBackendChange(){if(foxHost===h)describe()}}).then(rig=>{
    if(v!==version||foxHost!==h){rig.destroy();return}
    activeFox=rig;rig.setMode(foxMode(pet));rig.setTailState?.(tailState);
-   rig.canvas.addEventListener('webglcontextlost',()=>{if(activeFox===rig){disposeFox();say(6)}},{once:true});
+   if(chosenFox==='legacy')rig.canvas.addEventListener('webglcontextlost',()=>{if(activeFox===rig){disposeFox();say(6)}},{once:true});
    scene.classList.add('using-fox-rig');tailPicker.hidden=chosenFox!=='v3';describe();
   }).catch(()=>{if(v===version){disposeFox();say(6)}});
   return;

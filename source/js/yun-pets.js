@@ -1,4 +1,4 @@
-import {renderMotion} from "./yun-pet-motion.js?v=12";
+import {renderMotion} from "./yun-pet-motion.js?v=13";
 import {translate,locales} from "./yun-pets-i18n.js?v=8";
 import {paintForm,localDaylight} from "./yun-pet-forms.js?v=8";
 const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
@@ -60,7 +60,13 @@ function drawRoom(id,decorId,petId,state,p){$(id).className="room "+(["garden","
 function message(k,error=false){const txt=t(k)+(["pet_limit","care_wait","visit_limit","daily_limit","shared_daily"].includes(k)?" ("+({pet_limit:rules().maxPets,care_wait:rules().careSeconds,visit_limit:rules().visitsDaily,daily_limit:rules().dailyActions,shared_daily:rules().sharedDaily}[k]??"")+")":"");$("notice").textContent=txt;$("notice").classList.toggle("error",error);const d=document.querySelector("dialog[open]");if(d){let p=d.querySelector(".dialog-status");if(!p){p=el("p","dialog-status");d.querySelector("form").append(p);}p.textContent=error?txt:"";}}
 function open(id){const d=$(id);d.querySelector(".dialog-status")?.remove();if(!d.open)d.showModal();}
 async function api(action,body,extra=""){const res=await fetch("/api/pets?action="+encodeURIComponent(action)+extra,{credentials:"same-origin",cache:"no-store",...(body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});let j;try{j=await res.json();}catch{throw Error("unavailable");}if(!res.ok)throw Error(j.error||"unavailable");return j;}
-async function run(fn){if(pending)return;pending=true;try{await fn();}catch(e){message(e.message||"unavailable",true);}finally{pending=false;}}
+let queuedAuth=null;
+async function run(fn,authRequest=false){
+ if(pending){if(authRequest&&!queuedAuth)queuedAuth=fn;return}
+ pending=true;try{await fn();}catch(e){message(e.message||"unavailable",true);}finally{
+  pending=false;
+  if(queuedAuth){const next=queuedAuth;queuedAuth=null;await run(next)}
+ }}
 async function refresh(){data=await api("state");stateReady=true;if(data.user&&$("auth-dialog").open)$("auth-dialog").close();render();if(!data.enabled)message("disabled",true);}
 function requireLogin(){if(!stateReady){run(refresh);return false;}if(!data.user){open("auth-dialog");return false;}return true;}
 function act(kind,more={},after){if(!requireLogin())return;return run(async()=>{const j=await api("act",{kind,requestId:crypto.randomUUID(),petId:data.state?.active,...more});data.state=j.state;render();if(after)after();message("success");});}
@@ -104,11 +110,11 @@ function downloadJson(value,filename){const u=URL.createObjectURL(new Blob([JSON
 function render(){
  document.documentElement.lang=lang==="zh"?"zh-CN":lang;all("[data-i]").forEach(n=>n.textContent=t(n.dataset.i));$("language").value=lang;
  const r=rules(); for(const e of all('[data-i="adoptRule"]'))e.textContent=t("adopt")+" · "+t("coins")+" "+r.adoptCost+" · "+t("pets")+" "+r.maxPets;for(const e of all('[data-i="breedRule"]'))e.textContent=t("breed")+" · "+t("level")+" ≥"+r.breedLevel+" · "+t("health")+" ≥"+r.breedHealth+" · "+t("energy")+" ≥"+r.breedEnergy+" · "+r.breedCost+" "+t("coins");for(const e of all('[data-i="visitRule"]'))e.textContent=t("visitReward")+" / "+(r.visitsDaily||"∞");for(const e of all('[data-i="sharedTip"]'))e.textContent=t("shared")+" · "+(r.sharedDaily||"∞")+" / "+t("daily");
- $("admin-login").textContent=data.admin?t("admin"):t("adminLogin");$("admin-signout").hidden=!data.admin;$("root-submit").disabled=!data.rootConfigured;$("root-status").textContent=t(data.rootConfigured?"rootReady":"root_unconfigured");$("account").textContent=data.user?.adminOwner?(data.adminAuth==="root"?"Root":t("admin")):data.user?data.user.name+" · "+t("logout"):t("login");$("coins").textContent=data.state?.coins??"—";$("pet-count").textContent=(data.state?.pets.length??0)+"/"+rules().maxPets;$("streak").textContent=data.state?.stats.streak??"—";$("admin-tab").hidden=!data.admin;if(!data.admin){adminRows=[];adminProfile=null;if($("admin-profile-dialog").open)$("admin-profile-dialog").close();$("admin-profile-json").value="";$("profile-fields").replaceChildren();if(tab==="admin")selectTab("home");}
+ $("admin-login").textContent=data.admin?t("admin"):t("adminLogin");$("admin-signout").hidden=!data.admin;$("root-submit").disabled=!data.rootConfigured;$("root-status").textContent=t(data.rootConfigured?"rootReady":"root_unconfigured");$("account").textContent=data.user?.adminOwner?(data.adminAuth==="root"?"Root":t("admin")):data.user?data.user.name+" · "+t("logout"):t("login");$("coins").textContent=data.state?.coins??"—";$("pet-count").textContent=(data.state?.pets.length??0)+"/"+rules().maxPets;$("streak").textContent=data.state?.stats.streak??"—";$("admin-tab").hidden=!data.admin;if(!data.admin){adminRows=[];adminProfile=null;$("audit-list").replaceChildren();$("pet-backup-status").textContent="";if($("admin-profile-dialog").open)$("admin-profile-dialog").close();$("admin-profile-json").value="";$("profile-fields").replaceChildren();if(tab==="admin")selectTab("home");}
  paint($("hero-pet"),pet()||{species:"fox"});drawHome();drawShop();drawShared();drawRank();drawAchievements();drawGallery();drawAdmin();drawSpecies();
 }
 function selectTab(k){if(k==="admin"&&!data.admin)k="home";tab=k;all("[data-pane]").forEach(n=>n.hidden=n.dataset.pane!==k);all("[data-tab]").forEach(n=>n.classList.toggle("selected",n.dataset.tab===k));if(k==="social")run(loadRank);if(k==="admin")run(loadAdmin);}
-async function auth(kind){const form=$("auth-form");if(kind!=="logout"&&!form.reportValidity())return;await run(async()=>{const r=await fetch("/api/hobby-account?action="+kind,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(kind==="logout"?{}:{username:$("username").value,password:$("password").value})});const j=await r.json();if(!r.ok||j.error)throw Error("auth_error");$("password").value="";$("auth-dialog").close();visiting=null;await refresh();message("success");});}
+async function auth(kind){const form=$("auth-form");if(kind!=="logout"&&!form.reportValidity())return;await run(async()=>{if(kind!=="logout"&&!$("auth-dialog").open)return;const r=await fetch("/api/hobby-account?action="+kind,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(kind==="logout"?{}:{username:$("username").value,password:$("password").value})});const j=await r.json();if(!r.ok||j.error)throw Error("auth_error");$("password").value="";$("auth-dialog").close();visiting=null;await refresh();message("success");},true);}
 async function starAuth(kind,password){
  const r=await fetch("/api/star-admin?action="+kind,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(kind==="login"?{password}:{})});
  if(!r.ok)throw Error(r.status===429?"root_rate":"root_bad_password");
@@ -117,6 +123,7 @@ async function adminAuth(kind){
  const f=$("admin-login-form");
  if(kind!=="logout"&&!f.reportValidity())return;
  await run(async()=>{
+  if(kind!=="logout"&&!$("admin-login-dialog").open)return;
   const input=$("admin-password"),password=input.value;input.value="";
   if(kind==="root")await api("root-login",{password});
   else if(kind==="star")await starAuth("login",password);
@@ -132,7 +139,7 @@ async function adminAuth(kind){
   if(kind!=="logout"&&!data.admin)throw Error("root_session_missing");
   if(kind==="logout")selectTab("home");
   message("success");
- });
+ },true);
 }
 $("admin-login").onclick=()=>open("admin-login-dialog");
 $("admin-login-form").onsubmit=e=>{e.preventDefault();adminAuth("root");};
@@ -164,4 +171,5 @@ $("pet-all-backup").onclick=()=>run(async()=>{const status=$("pet-backup-status"
 $("pet-all-import").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;run(async()=>{const status=$("pet-backup-status");if(f.size>100*1024*1024)throw Error("bad_data");const j=JSON.parse(await f.text());if(j.format!=="yun-pet-park-v2"||!Array.isArray(j.players)||!j.rules||!j.shared||new Set(j.players.map(p=>p.id)).size!==j.players.length)throw Error("bad_data");if(!confirm("恢复 "+j.players.length+" 位已有玩家数据和玩法配置？登录凭据与签到限流记录不会替换。"))return;await api("admin",{kind:"restore-config",rules:j.rules,shared:j.shared});let ok=0,failed=[];for(const p of j.players){try{const current=await api("admin-profile",null,"&id="+encodeURIComponent(p.id));const state=p.state;for(const pet of state.pets)pet.activity=null;await api("admin",{kind:"profile",id:p.id,rev:current.rev,state});if(typeof p.hidden==="boolean")await api("admin",{kind:"hide",id:p.id,hidden:p.hidden});ok++;}catch{failed.push(p.id);}status.textContent="已恢复 "+ok+"，失败 "+failed.length;}status.textContent="恢复 "+ok+" 位，失败 "+failed.length+(failed.length?"： "+failed.join(", "):"");await refresh();await loadAdmin();});};
 $("audit-reload").onclick=()=>run(async()=>{const j=await api("admin-audit");$("audit-list").replaceChildren(...j.items.map(x=>el("p","",new Date(x.created_at).toLocaleString()+" · "+x.kind+" · "+x.target)));});
 setInterval(()=>{if(!document.hidden&&pet()?.activity)activity();},1000);setInterval(()=>{if(!document.hidden)for(const room of all(".room")){for(const k of ["day","night","dusk","dawn"])room.classList.remove("daylight-"+k);room.classList.add("daylight-"+localDaylight());}},60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)run(refresh);});
+window.addEventListener("pageshow",e=>{if(e.persisted)run(refresh)});
 render();run(refresh);

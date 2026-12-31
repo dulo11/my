@@ -23,11 +23,11 @@ export function poseBody(x,y,s){
  return [BODY.x+x*BODY.w+dx*foot,BODY.y+y*BODY.h+dy*foot];
 }
 export function createTailState(){return TAILS.map(()=>({a:[0,0,0,0],v:[0,0,0,0],points:[],angles:[]}))}
-export function stepTails(chains,s,dt){
+export function stepTails(chains,s,dt,snap=false){
  const selected=s.tail==='auto'?(s.mode==='sleep'?'gather':s.mode==='walk'?'gather':'expand'):s.tail;
  const target=selected==='hidden'?0:selected==='gather'?.43:1;
- s.spread=lerp(s.spread,target,1-Math.exp(-dt*8));
- s.alpha=lerp(s.alpha,selected==='hidden'?0:1,1-Math.exp(-dt*12));
+ s.spread=snap?target:lerp(s.spread,target,1-Math.exp(-dt*8));
+ s.alpha=snap?(selected==='hidden'?0:1):lerp(s.alpha,selected==='hidden'?0:1,1-Math.exp(-dt*12));
  if(Math.abs(s.alpha-(selected==='hidden'?0:1))<.005)s.alpha=selected==='hidden'?0:1;
  const amp=s.motion?s.amp:0, mood=s.mode==='sleep'?.25:s.mode==='happy'?1.4:1;
  for(let i=0;i<9;i++){
@@ -35,7 +35,7 @@ export function stepTails(chains,s,dt){
   c.points=[[480+Math.sin(base)*27,505+Math.abs(Math.sin(base))*8]];c.angles=[];let a=angle;
   for(let j=0;j<4;j++){
    const goal=(i%2?-.035:.035)+amp*mood*(.04+.025*j)*Math.sin(s.t*2*s.speed+i*1.55-j*.72)+s.energy*.07*Math.sin(i+j);
-   c.v[j]+=(goal-c.a[j])*dt*95;c.v[j]*=Math.exp(-dt*12);c.a[j]+=c.v[j]*dt;a+=c.a[j];
+   if(!s.motion||snap){c.v[j]=0;if(s.motion)c.a[j]=goal}else{c.v[j]+=(goal-c.a[j])*dt*95;c.v[j]*=Math.exp(-dt*12);c.a[j]+=c.v[j]*dt;}a+=c.a[j];
    c.angles.push(a);const p=c.points[j],len=length*(.48+.52*s.spread)/4;c.points.push([p[0]+Math.sin(a)*len,p[1]-Math.cos(a)*len]);
   }
  }
@@ -75,9 +75,21 @@ export const mountSeamlessFox=async(host,options={})=>{
  const [body,tail]=await Promise.all(['body','tail'].map(n=>image('/images/spirits/fox-rig/'+n+'.webp')));let canvas=cv(SIZE,SIZE),renderer;
  try{renderer=webgl(canvas,body,tail)}catch(e){console.warn('Fox fallback',e);canvas=cv(SIZE,SIZE);renderer=software(canvas,body,tail)}host.append(canvas);canvas.setAttribute('aria-label','九尾狐娘连续网格角色');
  const s={t:0,gx:0,gy:0,energy:0,mode:MODES.includes(options.mode)?options.mode:'idle',tail:TAIL_STATES.includes(options.tail)?options.tail:'expand',amp:1,speed:1,motion:true,spread:1,alpha:1};let chains=createTailState(),last=0,frame=0,dead=false,paused=false,visible=true,tx=0,ty=0;const mq=matchMedia('(prefers-reduced-motion: reduce)');
+ function fallback(){
+  if(dead||!renderer.backend.startsWith('WebGL'))return;
+  const next=cv(SIZE,SIZE);
+  const compatible=software(next,body,tail);
+  next.setAttribute('aria-label','九尾狐娘兼容动画');
+  canvas.replaceWith(next);
+  canvas=next;renderer=compatible;last=0;
+  redraw();options.onBackendChange?.(renderer.backend);
+ }
+ canvas.addEventListener('webglcontextlost',fallback,{once:true});
  const redraw=()=>{if(!frame&&!dead&&!document.hidden&&visible)frame=requestAnimationFrame(draw)};
- function draw(now){frame=0;if(dead||!visible||document.hidden)return;let dt=last?clamp((now-last)/1000,.001,.04):1/60;last=now;if(!paused&&!mq.matches){s.t+=dt;s.energy*=Math.exp(-dt*3);s.gx=lerp(s.gx,tx,dt*8);s.gy=lerp(s.gy,ty,dt*8)}else{dt=1/60;s.gx=tx;s.gy=ty}stepTails(chains,s,dt);let blink=s.mode==='sleep'?1:Math.max(0,1-Math.abs((s.t+1.2)%4.3-2.15)/.135);renderer.draw(s,chains,blink);if(!paused&&!mq.matches)redraw()}
- function aim(e){const r=canvas.getBoundingClientRect();tx=clamp((e.clientX-r.left)/r.width*2-1,-1,1);ty=clamp((e.clientY-r.top)/r.height*2-1,-1,1)}function leave(){tx=ty=0}function tap(){if(s.mode!=='sleep'){s.energy=1;redraw()}}function visibility(){last=0;if(document.hidden){cancelAnimationFrame(frame);frame=0}else redraw()}
+ function draw(now){frame=0;if(dead||!visible||document.hidden)return;if(last&&!paused&&!mq.matches&&now-last<1000/((renderer.backend.startsWith('Canvas')||navigator.hardwareConcurrency<=4)?30:60)-1){redraw();return}
+ let dt=last?clamp((now-last)/1000,.001,.04):1/60;last=now;if(!paused&&!mq.matches){s.t+=dt;s.energy*=Math.exp(-dt*3);s.gx=lerp(s.gx,tx,dt*8);s.gy=lerp(s.gy,ty,dt*8)}else{dt=1/60;s.gx=tx;s.gy=ty}if(s.mode==='sleep')s.gx=s.gy=0;
+ stepTails(chains,s,dt,paused||mq.matches);let blink=s.mode==='sleep'?1:Math.max(0,1-Math.abs((s.t+1.2)%4.3-2.15)/.135);renderer.draw(s,chains,blink);if(!paused&&!mq.matches)redraw()}
+ function aim(e){if(paused||mq.matches||s.mode==="sleep")return;const r=canvas.getBoundingClientRect();tx=clamp((e.clientX-r.left)/r.width*2-1,-1,1);ty=clamp((e.clientY-r.top)/r.height*2-1,-1,1)}function leave(){tx=ty=0}function tap(){if(!paused&&!mq.matches&&s.mode!=='sleep'){s.energy=1;redraw()}}function visibility(){last=0;if(document.hidden){cancelAnimationFrame(frame);frame=0}else redraw()}
  host.addEventListener('pointermove',aim);host.addEventListener('pointerleave',leave);host.addEventListener('pointerdown',tap);document.addEventListener('visibilitychange',visibility);const obs=typeof IntersectionObserver==='function'?new IntersectionObserver(([e])=>{visible=e.isIntersecting;last=0;if(visible)redraw()}):null;obs?.observe(host);mq.addEventListener?.('change',visibility);redraw();
- return {canvas,backend:renderer.backend,setMode(m){if(MODES.includes(m)){s.mode=m;s.energy=m==='happy'||m==='touch'?1:0;redraw()}},setTailState(v){if(TAIL_STATES.includes(v)){s.tail=v;if(paused||mq.matches){const k=v==='auto'?(s.mode==='sleep'||s.mode==='walk'?'gather':'expand'):v;s.spread=k==='hidden'?0:k==='gather'?.43:1;s.alpha=k==='hidden'?0:1}redraw()}},setTailMotion(v){s.motion=!!v;redraw()},setTailAmplitude(v){s.amp=clamp(Number(v)||0,0,2);redraw()},setTailSpeed(v){s.speed=clamp(Number(v)||0,0,3);redraw()},setLookAt(x,y){tx=clamp(x,-1,1);ty=clamp(y,-1,1);redraw()},pause(v){paused=!!v;last=0;redraw()},getState(){return {...s}},destroy(){dead=true;cancelAnimationFrame(frame);obs?.disconnect();mq.removeEventListener?.('change',visibility);document.removeEventListener('visibilitychange',visibility);host.removeEventListener('pointermove',aim);host.removeEventListener('pointerleave',leave);host.removeEventListener('pointerdown',tap);renderer.dispose();canvas.remove()}};
+ return {get canvas(){return canvas},get backend(){return renderer.backend},setMode(m){if(MODES.includes(m)){s.mode=m;if(m==='sleep')leave();s.energy=m==='happy'||m==='touch'?1:0;redraw()}},setTailState(v){if(TAIL_STATES.includes(v)){s.tail=v;if(paused||mq.matches){const k=v==='auto'?(s.mode==='sleep'||s.mode==='walk'?'gather':'expand'):v;s.spread=k==='hidden'?0:k==='gather'?.43:1;s.alpha=k==='hidden'?0:1}redraw()}},setTailMotion(v){s.motion=!!v;redraw()},setTailAmplitude(v){s.amp=clamp(Number(v)||0,0,2);redraw()},setTailSpeed(v){s.speed=clamp(Number(v)||0,0,3);redraw()},setLookAt(x,y){tx=clamp(x,-1,1);ty=clamp(y,-1,1);redraw()},pause(v){paused=!!v;last=0;redraw()},getState(){return {...s}},destroy(){dead=true;cancelAnimationFrame(frame);obs?.disconnect();mq.removeEventListener?.('change',visibility);document.removeEventListener('visibilitychange',visibility);host.removeEventListener('pointermove',aim);host.removeEventListener('pointerleave',leave);host.removeEventListener('pointerdown',tap);canvas.removeEventListener('webglcontextlost',fallback);renderer.dispose();canvas.remove()}};
 }

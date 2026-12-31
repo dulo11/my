@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
+import {onRequest as pets} from '../functions/api/pets.js';
 import {fixture} from './helpers.mjs';
 import {onRequest as admin} from '../functions/api/star-admin.js';
 import {onRequest as stars} from '../functions/api/stars.js';
@@ -14,7 +15,7 @@ const server=createServer(async(req,res)=>{
   if(req.url.startsWith('/api/')){
    const bytes=[];for await(const b of req)bytes.push(b);
    const request=new Request('http://localhost:8765'+req.url,{method:req.method,headers:req.headers,...(req.method==='POST'?{body:Buffer.concat(bytes)}:{})});
-   const response=await (req.url.startsWith('/api/star-admin')?admin:stars)({request,env:f.env});
+   const response=await (req.url.startsWith('/api/star-admin')?admin:req.url.startsWith('/api/pets?')?pets:stars)({request,env:f.env});
    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return;
   }
   let name=decodeURIComponent(req.url.split('?')[0]);if(name.endsWith('/'))name+='index.html';
@@ -60,6 +61,27 @@ try{
  page.once('dialog',d=>d.accept());await page.locator('#items').getByRole('button',{name:'移入回收站',exact:true}).click();await waitText('#items','暂无');await page.selectOption('#filter-status','deleted');await waitText('#items','浏览器测试愿望');await page.locator('#items').getByRole('button',{name:'恢复',exact:true}).click();await waitText('#items','暂无');await page.selectOption('#filter-status','');await waitText('#items','浏览器测试愿望');
  await go('/stars/');await waitText('#announcement','测试公告');await page.locator('summary').click();await page.locator('#wish-list button').click();await waitText('#star-reply','后台回复');
  for(const route of ['/themes/','/stars/','/tools/','/stars/admin/']){await go(route);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,route+' fits mobile')}
- assert.deepEqual(errors,[]);console.log('PASS browser: admin setup/reload/login, wishes/comments/likes/moderation, eight themes, 44 tools, regex timeout, file hash, WebP resize, mobile layout; no page JS errors');
+ // Pet API uses the same in-memory database as the star administrator.
+ f.env.PET_ROOT_PASSWORD=crypto.randomUUID();
+ await page.context().clearCookies();
+ await go('/pets/');
+ await page.waitForFunction(()=>document.querySelector('#root-status').textContent.length>0 && !document.querySelector('#root-submit').disabled);
+ assert.equal(await page.isVisible('#admin-tab'),false);
+ await page.click('#admin-login');await page.fill('#admin-password',f.env.PET_ROOT_PASSWORD);
+ await page.click('#root-submit');await waitText('#account','Root');
+ await page.reload();await waitText('#account','Root');
+ await page.locator('#admin-tab').waitFor({state:'visible'});
+ await page.click('#admin-login');await page.click('#admin-signout');
+ await page.locator('#admin-login-dialog').waitFor({state:'hidden'});
+ assert.equal(await page.isVisible('#admin-tab'),false);
+ await go('/pets/fox-lab/v3/');await page.waitForFunction(()=>!!window.FoxModel);
+ await page.click('[data-tail=auto]');await page.click('[data-mode=sleep]');
+ await page.waitForFunction(()=>window.FoxModel.getState().spread===.43);
+ await page.click('[data-tail=hidden]');await page.waitForFunction(()=>window.FoxModel.getState().alpha===0);
+ await page.evaluate(()=>window.FoxModel.canvas.dispatchEvent(new Event('webglcontextlost')));
+ assert.match(await page.evaluate(()=>window.FoxModel.backend),/^Canvas/);
+ assert.equal(await page.locator('#stage canvas').count(),1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.deepEqual(errors,[]);console.log('PASS browser: pet Root session, V3 tails and Canvas fallback, admin setup/reload/login, wishes/comments/likes/moderation, eight themes, 44 tools, regex timeout, file hash, WebP resize, mobile layout; no page JS errors');
 }finally{await browser.close();server.close()}
 

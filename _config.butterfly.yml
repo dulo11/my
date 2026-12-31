@@ -33,7 +33,7 @@ background:
   attachment: fixed
 inject:
   head:
-    - <link rel="stylesheet" href="/css/custom.css">
+    - <link rel="stylesheet" href="/css/custom.css?v=20261231-3">
     - <link rel="stylesheet" href="/css/yun-extras.css?v=20261231-2">
   bottom:
     - <script src="/js/yun-pet-widget.js?v=2"></script>
@@ -45,7 +45,7 @@ footer:
     enable: true
     since: 2026
   custom_text: '© 2026 why | 记录 <br>
-  <a href=" " target="_blank">站点</a > |
+  <a href="/">站点</a> |
   <a href="mailto:99@966405.xyz">邮箱</a >'
   copyright: true
 social:
