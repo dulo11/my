@@ -1,4 +1,5 @@
 import {mountFoxRig} from "./yun-fox-rig.js?v=2";
+import {mountSeamlessFox} from "./yun-fox-seamless.js?v=4";
 import {displayLabel} from "./yun-illustrations.js?v=8";
 // Model keys are species/look/stage, e.g. fox/feminine/4.
 // Only same-origin, administrator-installed assets are loaded.
@@ -12,10 +13,16 @@ const labels={
 const $=id=>document.getElementById(id),scene=$('room-scene'),slot=$('active-pet'),picker=$('pet-render'),status=$('pet-render-status');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let mode=localStorage.getItem('yun-render-v1')||'auto',pet,lang='zh',active,version=0,runtime,manifest,visible=true;
-const modes=['auto','lite','interactive','live','chibi','fox'];
-let activeFox=null,foxHost=null;
-function disposeFox(){activeFox?.destroy();activeFox=null;foxHost?.remove();foxHost=null;scene.classList.remove('using-fox-rig')}
-const foxEligible=p=>p?.species==='fox'&&p.look==='feminine'&&p.form==='humanoid'&&p.growth?.stage===4;
+const modes=['auto','lite','interactive','live','chibi','fox','fox-legacy'];
+const tailLabels={zh:['尾巴：自动','尾巴：展开','尾巴：收拢','尾巴：隐藏'],en:['Tails: Auto','Tails: Spread','Tails: Gather','Tails: Hide'],vi:['Đuôi: Tự động','Đuôi: Xòe','Đuôi: Thu','Đuôi: Ẩn'],th:['หาง: อัตโนมัติ','หาง: กาง','หาง: พับ','หาง: ซ่อน'],ms:['Ekor: Auto','Ekor: Buka','Ekor: Rapat','Ekor: Sembunyi']};
+const tailOptions=['auto','expand','gather','hidden'];
+const tailPicker=$('fox-tail-state');
+let tailState=localStorage.getItem('yun-fox-tail-v3')||'auto';if(!tailOptions.includes(tailState))tailState='auto';
+tailPicker.onchange=()=>{tailState=tailPicker.value;localStorage.setItem('yun-fox-tail-v3',tailState);activeFox?.setTailState?.(tailState)};
+let activeFox=null,foxHost=null,foxRenderer=null;
+function disposeFox(){activeFox?.destroy();activeFox=null;foxHost?.remove();foxHost=null;foxRenderer=null;tailPicker.hidden=true;scene.classList.remove('using-fox-rig')}
+export const foxEligible=p=>p?.species==='fox'&&p.look==='feminine'&&p.form==='humanoid'&&p.growth?.stage===4;
+export const foxRendererChoice=(p,mode,lite)=>!lite&&foxEligible(p)?mode==='fox-legacy'?'legacy':mode==='auto'||mode==='fox'?'v3':null:null;
 const foxMode=p=>p?.activity?.type==='sleep'?'sleep':['work','explore'].includes(p?.activity?.type)?'walk':'idle';
 if(!modes.includes(mode))mode='auto';
 const say=i=>{status.textContent=typeof i==='number'?labels[lang][i]:i;if(i===4)displayLabel();};
@@ -53,7 +60,7 @@ async function loadLive(p,v){
   const url=modelPath(await manifest,p);
   if(v!==version)return;
   if(!url){dispose();say(mode==='live'?5:4);return;}
-  if(active?.url===url){say('Live2D');return;}
+  if(active?.url===url){scene.classList.add('using-live');say('Live2D');return;}
   dispose();say(7);
   runtime??=dependencies().catch(e=>{runtime=null;throw e});
   const PIXI=await runtime;
@@ -113,19 +120,26 @@ export function renderMotion(p,l){
  pet=p;lang=Object.hasOwn(labels,l)?l:'en';const t=labels[lang],v=++version;
  const canLive=!!(p?.unlocked&&p.form==='humanoid');
  const lite=reduced.matches||mode==='lite'||(mode==='auto'&&(navigator.connection?.saveData||navigator.deviceMemory<=2||navigator.hardwareConcurrency<=2));
- picker.replaceChildren(...modes.map((k,i)=>new Option(i===3?'Live2D':i===4?(lang==='zh'?'Q 版':'Chibi'):i===5?(lang==='zh'?'狐狸精细试验':'Fox rig demo'):t[i],k)));
- picker.value=mode==='fox'&&!foxEligible(p)?'auto':mode;picker.options[5].disabled=!foxEligible(p);picker.setAttribute('aria-label',t[8]);picker.options[3].disabled=!canLive;
+ picker.replaceChildren(...modes.map((k,i)=>new Option(i===3?'Live2D':i===4?(lang==='zh'?'Q 版':'Chibi'):i===5?(lang==='zh'?'狐狸 V3 连续网格':'Fox V3 continuous mesh'):i===6?(lang==='zh'?'狐狸旧版动画':'Fox legacy rig'):t[i],k)));
+ picker.value=['fox','fox-legacy'].includes(mode)&&!foxEligible(p)?'auto':mode;picker.options[5].disabled=picker.options[6].disabled=!foxEligible(p);picker.setAttribute('aria-label',t[8]);picker.options[3].disabled=!canLive;
  $('pet-motion-bar').hidden=!p;$('fox-lab-link').hidden=!foxEligible(p);
+ tailPicker.replaceChildren(...tailOptions.map((k,i)=>new Option(tailLabels[lang][i],k)));tailPicker.value=tailState;tailPicker.hidden=true;
  scene.dataset.chibi=String(mode==='chibi');scene.dataset.motion=lite?'lite':'on';scene.dataset.awake=String(canLive&&p.growth?.stage>=4);
  scene.tabIndex=p&&!lite?0:-1;
  if(p&&!lite){scene.setAttribute('role','button');scene.setAttribute('aria-label',t[9]);}
  else{scene.removeAttribute('role');scene.removeAttribute('aria-label');}
- if(mode==='fox'&&!lite&&foxEligible(p)){
-  dispose();if(activeFox){activeFox.setMode(foxMode(p));say(lang==='zh'?'狐狸骨骼原型':'Fox bone rig');return}
-  disposeFox();const h=document.createElement('div');h.className='fox-rig-host';scene.append(h);foxHost=h;say(7);
-  mountFoxRig(h,{mode:foxMode(p)}).then(rig=>{
+ const chosenFox=foxRendererChoice(p,mode,lite);
+ if(chosenFox){
+  dispose();
+  const describe=()=>say(lang==='zh'?(chosenFox==='v3'?'狐狸 V3 · '+(activeFox?.backend?.startsWith('WebGL')?'连续网格':'兼容动画'):'狐狸旧版动画'):(chosenFox==='v3'?'Fox V3 · '+(activeFox?.backend?.startsWith('WebGL')?'Mesh':'Canvas'):'Fox legacy rig'));
+  if(activeFox&&foxRenderer===chosenFox){scene.classList.add('using-fox-rig');activeFox.setMode(foxMode(p));activeFox.setTailState?.(tailState);tailPicker.hidden=chosenFox!=='v3';describe();return}
+  disposeFox();const h=document.createElement('div');h.className='fox-rig-host';scene.append(h);foxHost=h;foxRenderer=chosenFox;say(7);
+  const mount=chosenFox==='v3'?mountSeamlessFox:mountFoxRig;
+  mount(h,{mode:foxMode(p),tail:tailState}).then(rig=>{
    if(v!==version||foxHost!==h){rig.destroy();return}
-   activeFox=rig;scene.classList.add('using-fox-rig');say(lang==='zh'?'狐狸骨骼原型':'Fox bone rig');
+   activeFox=rig;rig.setMode(foxMode(pet));rig.setTailState?.(tailState);
+   rig.canvas.addEventListener('webglcontextlost',()=>{if(activeFox===rig){disposeFox();say(6)}},{once:true});
+   scene.classList.add('using-fox-rig');tailPicker.hidden=chosenFox!=='v3';describe();
   }).catch(()=>{if(v===version){disposeFox();say(6)}});
   return;
  }

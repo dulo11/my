@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const source=fs.readFileSync(new URL('../source/js/yun-pet-motion.js',import.meta.url),'utf8');
+const node=()=>({hidden:false,options:[],children:[],dataset:{},classList:{s:new Set(),add(k){this.s.add(k)},remove(k){this.s.delete(k)},contains(k){return this.s.has(k)}},replaceChildren(...x){this.options=x},append(x){this.children.push(x)},remove(){},setAttribute(){},removeAttribute(){},addEventListener(){}});
+test('default fox V3 selection, stable redraw, tail settings and fallback modes',async()=>{
+ const els=new Map(),get=id=>els.get(id)|| (els.set(id,node()),els.get(id));
+ const storage=new Map(),state={mounts:0,modes:[],tails:[],destroy:0};
+ const mount=async()=>{state.mounts++;return {canvas:node(),backend:'WebGL mesh',setMode:x=>state.modes.push(x),setTailState:x=>state.tails.push(x),destroy:()=>state.destroy++}};
+ const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},matchMedia:()=>({matches:false,addEventListener(){}}),window:{},navigator:{deviceMemory:8,hardwareConcurrency:8},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},Option:class{constructor(label,value){this.label=label;this.value=value}},mountSeamlessFox:mount,mountFoxRig:mount,displayLabel(){},fetch:async()=>({ok:true,json:async()=>({})}),setTimeout};
+ vm.createContext(ctx);
+ vm.runInContext(source.replace(/^import.*$/gm,'').replace(/^export /gm,'')+'\nthis.renderMotion=renderMotion;this.choose=foxRendererChoice;',ctx);
+ const fox={id:'f',species:'fox',look:'feminine',form:'humanoid',unlocked:2,growth:{stage:4}};
+ const settle=()=>new Promise(r=>setImmediate(r));
+ assert.equal(ctx.choose(fox,'auto',false),'v3');assert.equal(ctx.choose(fox,'fox-legacy',false),'legacy');assert.equal(ctx.choose(fox,'auto',true),null);assert.equal(ctx.choose({...fox,species:'cat'},'auto',false),null);assert.equal(ctx.choose({...fox,growth:{stage:5}},'fox',false),null);
+ ctx.renderMotion(fox,'zh');await settle();assert.equal(state.mounts,1);assert.equal(get('fox-tail-state').hidden,false);assert.ok(get('room-scene').classList.contains('using-fox-rig'));
+ get('room-scene').classList.remove('using-fox-rig');ctx.renderMotion({...fox,activity:{type:'sleep'}},'zh');assert.equal(state.mounts,1);assert.equal(state.modes.at(-1),'sleep');assert.ok(get('room-scene').classList.contains('using-fox-rig'));
+ get('fox-tail-state').value='hidden';get('fox-tail-state').onchange();assert.equal(state.tails.at(-1),'hidden');assert.equal(storage.get('yun-fox-tail-v3'),'hidden');
+ get('pet-render').value='fox-legacy';get('pet-render').onchange();await settle();assert.equal(state.mounts,2);assert.equal(get('fox-tail-state').hidden,true);
+ get('pet-render').value='lite';get('pet-render').onchange();assert.equal(state.destroy,2);assert.equal(get('fox-tail-state').hidden,true);assert.equal(get('room-scene').classList.contains('using-fox-rig'),false);
+});
+test('bundle includes V3 export and contains no leftover module imports',()=>{
+ const root=path.resolve(new URL('..',import.meta.url).pathname),bundle=require('../scripts/pet-park-bundle.js')(root);
+ assert.match(bundle,/const \{[^}]*mountSeamlessFox[^}]*\}/);
+ assert.doesNotMatch(bundle,/^import |^export /m);
+ assert.doesNotThrow(()=>new vm.Script(bundle));
+});

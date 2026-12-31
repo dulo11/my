@@ -16,3 +16,6 @@
 #room-scene.using-fox-rig .fox-rig-host{pointer-events:auto}
 #fox-lab-link{font-size:.78rem;color:#70519a;white-space:nowrap}
 #pet-motion-bar:not([hidden]){flex-wrap:wrap}
+
+#fox-tail-state:not([hidden]){max-width:100%;font:inherit;padding:6px 10px;border-radius:12px}#fox-tail-state[hidden]{display:none}
+.fox-rig-host{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}.fox-rig-host canvas{display:block;min-width:0;min-height:0}
