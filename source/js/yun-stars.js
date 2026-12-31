@@ -48,11 +48,14 @@ function landscape(){
   b.lineTo(w,h);b.fill();
  }
 }
+const litStars=[];
 function resize(){
- w=Math.max(1,box.clientWidth);h=Math.max(1,box.clientHeight);
+ const width=Math.max(1,box.clientWidth),height=Math.max(1,box.clientHeight);
  const d=Math.min(devicePixelRatio||1,2);
+ if(w===width&&h===height&&c.width===Math.round(w*d)&&c.height===Math.round(h*d))return;
+ w=width;h=height;
  c.width=Math.round(w*d);c.height=Math.round(h*d);ctx.setTransform(c.width/w,0,0,c.height/h,0,0);
- stars=Array.from({length:w<768?76:145},()=>({x:Math.random()*w,y:Math.random()*h*.81,r:Math.random()**3*1.55+.45,p:Math.random()*7}));
+ if(!stars.length)stars=Array.from({length:w<768?76:145},()=>({x:Math.random(),y:Math.random()*.81,r:Math.random()**3*1.55+.45,p:Math.random()*7}));
  landscape();paint()
 }
 function shoot(n){
@@ -68,8 +71,9 @@ function sparkle(x,y,r,color){
 }
 function paint(){
  ctx.drawImage(backdrop,0,0,w,h);
- for(const s of stars){ctx.globalAlpha=.48+.5*Math.abs(Math.sin(t*.022+s.p));sparkle(s.x,s.y,s.r,'#f0f7ff')}
+ for(const s of stars){ctx.globalAlpha=.48+.5*Math.abs(Math.sin(t*.022+s.p));sparkle(s.x*w,s.y*h,s.r,'#f0f7ff')}
  ctx.globalAlpha=1;
+ for(const s of litStars)sparkle(s.x*w,s.y*h,3,'#fff9da');
  for(const m of meteors){
   if(m.delay-- > 0)continue;
   const trail=ctx.createLinearGradient(m.x-86,m.y-43,m.x,m.y);
@@ -119,7 +123,17 @@ async function loadComments(a,ticket){
  }catch(e){if(ticket===detailRequest)line('加载留言失败：'+e.message,$('star-comments'))}finally{btn.disabled=false;}
 }
 $('comments-more').onclick=()=>{if(selected)loadComments(selected,detailRequest);};
-c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const a=wishes.map(v=>({v,d:Math.hypot(v.x*w-x,v.y*h-y)})).sort((a,b)=>a.d-b.d)[0];if(a&&a.d<24)openStar(a.v);else{stars.push({x,y,r:3,p:1});if(stars.length>300)stars.shift();paint()}});
+// A native click excludes a finger drag used for scrolling.
+c.addEventListener('click',e=>{
+ const r=c.getBoundingClientRect();
+ if(!r.width||!r.height)return;
+ const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+ const a=wishes.map(v=>({v,d:Math.hypot((v.x-x)*r.width,(v.y-y)*r.height)})).sort((a,b)=>a.d-b.d)[0];
+ if(a&&a.d<24)return openStar(a.v);
+ litStars.push({x,y});
+ if(litStars.length>300)litStars.shift();
+ paint();
+});
 $('meteor').onclick=()=>shoot(25);$('galaxy').onclick=()=>{galaxy=!galaxy;$('galaxy').setAttribute('aria-pressed',String(galaxy));landscape();paint()};$('reload').onclick=()=>load(true);$('more').onclick=()=>load();
 $('send').onclick=async()=>{const content=$('wish').value.trim(),nickname=$('nickname').value.trim();if(content.length<1)return status('请至少输入一个字');$('send').disabled=true;try{const j=await call('wish','POST',{content,nickname});wishes.unshift(j.item);remember();renderList();$('wish').value='';shoot(18);status('许愿成功！已保存到共享数据库')}catch(e){status(e.message)}finally{$('send').disabled=!config.wishEnabled}};
 $('star-like').onclick=async()=>{if(!selected)return;const target=selected;$('star-like').disabled=true;try{const j=await call('like','POST',{wishId:target.id});target.likes=j.likes;remember();if(selected?.id===target.id)$('star-time').textContent=new Date(target.created_at).toLocaleString()+' · ❤️ '+j.likes}catch(e){status(e.message)}finally{$('star-like').disabled=!config.likeEnabled}};
