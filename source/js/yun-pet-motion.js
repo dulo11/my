@@ -1,3 +1,4 @@
+import {mountFoxRig} from "./yun-fox-rig.js?v=1";
 import {displayLabel} from "./yun-illustrations.js?v=8";
 // Model keys are species/look/stage, e.g. fox/feminine/4.
 // Only same-origin, administrator-installed assets are loaded.
@@ -11,7 +12,11 @@ const labels={
 const $=id=>document.getElementById(id),scene=$('room-scene'),slot=$('active-pet'),picker=$('pet-render'),status=$('pet-render-status');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let mode=localStorage.getItem('yun-render-v1')||'auto',pet,lang='zh',active,version=0,runtime,manifest,visible=true;
-const modes=['auto','lite','interactive','live','chibi'];
+const modes=['auto','lite','interactive','live','chibi','fox'];
+let activeFox=null,foxHost=null;
+function disposeFox(){activeFox?.destroy();activeFox=null;foxHost?.remove();foxHost=null;scene.classList.remove('using-fox-rig')}
+const foxEligible=p=>p?.species==='fox'&&p.look==='feminine'&&p.form==='humanoid'&&p.growth?.stage===4;
+const foxMode=p=>p?.activity?.type==='sleep'?'sleep':['work','explore'].includes(p?.activity?.type)?'walk':'idle';
 if(!modes.includes(mode))mode='auto';
 const say=i=>{status.textContent=typeof i==='number'?labels[lang][i]:i;if(i===4)displayLabel();};
 function script(src){
@@ -90,6 +95,10 @@ scene.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')point(0,0);});
 function petReaction(){
  if(!pet||scene.dataset.motion!=='on')return;
  const asleep=pet.activity?.type==='sleep';
+ if(activeFox){
+  if(!asleep){activeFox.setMode('happy');const rig=activeFox;setTimeout(()=>{if(activeFox===rig)rig.setMode(foxMode(pet))},1900)}
+  return;
+ }
  const target=active?.app.view||slot.firstElementChild;
  target?.animate?.([{translate:'0 0'},{translate:asleep?'0 -2px':'0 -10px',rotate:'-3deg'},{translate:'0 0'}],{duration:460});
  if(active&&!asleep)Promise.resolve(active.model.expression()).catch(()=>{});
@@ -104,13 +113,23 @@ export function renderMotion(p,l){
  pet=p;lang=Object.hasOwn(labels,l)?l:'en';const t=labels[lang],v=++version;
  const canLive=!!(p?.unlocked&&p.form==='humanoid');
  const lite=reduced.matches||mode==='lite'||(mode==='auto'&&(navigator.connection?.saveData||navigator.deviceMemory<=2||navigator.hardwareConcurrency<=2));
- picker.replaceChildren(...modes.map((k,i)=>new Option(i===3?'Live2D':i===4?(lang==='zh'?'Q 版':'Chibi'):t[i],k)));
- picker.value=mode;picker.setAttribute('aria-label',t[8]);picker.options[3].disabled=!canLive;
- $('pet-motion-bar').hidden=!p;
+ picker.replaceChildren(...modes.map((k,i)=>new Option(i===3?'Live2D':i===4?(lang==='zh'?'Q 版':'Chibi'):i===5?(lang==='zh'?'狐狸精细试验':'Fox rig demo'):t[i],k)));
+ picker.value=mode==='fox'&&!foxEligible(p)?'auto':mode;picker.options[5].disabled=!foxEligible(p);picker.setAttribute('aria-label',t[8]);picker.options[3].disabled=!canLive;
+ $('pet-motion-bar').hidden=!p;$('fox-lab-link').hidden=!foxEligible(p);
  scene.dataset.chibi=String(mode==='chibi');scene.dataset.motion=lite?'lite':'on';scene.dataset.awake=String(canLive&&p.growth?.stage>=4);
  scene.tabIndex=p&&!lite?0:-1;
  if(p&&!lite){scene.setAttribute('role','button');scene.setAttribute('aria-label',t[9]);}
  else{scene.removeAttribute('role');scene.removeAttribute('aria-label');}
+ if(mode==='fox'&&!lite&&foxEligible(p)){
+  dispose();if(activeFox){activeFox.setMode(foxMode(p));say(lang==='zh'?'狐狸骨骼原型':'Fox bone rig');return}
+  disposeFox();const h=document.createElement('div');h.className='fox-rig-host';scene.append(h);foxHost=h;say(7);
+  mountFoxRig(h,{mode:foxMode(p)}).then(rig=>{
+   if(v!==version||foxHost!==h){rig.destroy();return}
+   activeFox=rig;scene.classList.add('using-fox-rig');say(lang==='zh'?'狐狸骨骼原型':'Fox bone rig');
+  }).catch(()=>{if(v===version){disposeFox();say(6)}});
+  return;
+ }
+ disposeFox();
  if(!p||lite||!canLive||mode==='interactive'||mode==='chibi'||p.activity?.type==='sleep'){
   dispose();say(lite?3:4);return;
  }
