@@ -1,4 +1,5 @@
 import {ensureHobbyAuthSchema,hobbyUserFromRequest} from "../_lib/hobby-auth.js";
+import {rootConfigured,rootValid,rootLogin,rootLogout} from "../_lib/pet-root.js";
 import {sessionValid} from "./star-admin.js";
 import {initState,makePet,act,day,score,safeState,publicState,CATALOG,GameError,DEFAULT_RULES,level,RULE_FIELDS,validateRules} from "../_lib/pet-game.js";
 
@@ -14,7 +15,7 @@ const DDL=[
  "CREATE TABLE IF NOT EXISTS pet_admin_audit (id TEXT PRIMARY KEY, kind TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS pet_shared_daily_v2 (user_id TEXT PRIMARY KEY, day TEXT NOT NULL, count INTEGER NOT NULL, token TEXT NOT NULL)"
 ];
-const response=(data,status=200)=>Response.json(data,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer"}});
+const response=(data,status=200,extra={})=>Response.json(data,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer",...extra}});
 const fail=(code,status=400)=>{throw new GameError(code,status);};
 const uuid=x=>typeof x==="string"&&/^[0-9a-f-]{36}$/i.test(x);
 async function ensure(db){
@@ -75,8 +76,17 @@ export async function onRequest({request,env}){
   if(!env.WISH_DB)fail("unavailable",503);
   const db=env.WISH_DB,url=new URL(request.url),action=url.searchParams.get("action")||"state",now=Date.now();
   await ensure(db);await ensureHobbyAuthSchema(db);
-  const admin=await sessionValid(request,db);
-  const user=await hobbyUserFromRequest(request,db)||(admin?await adminOwner(db):null);
+  if(request.method==="POST"&&(action==="root-login"||action==="root-logout")){
+   const input=await readBody(request);
+   if(action==="root-logout")return response({ok:true},200,{"set-cookie":await rootLogout(request,env)});
+   const result=await rootLogin(request,env,input);
+   if(result.error)return response({error:result.error},result.status);
+   return response({ok:true},200,{"set-cookie":result.cookie});
+  }
+  const rootAdmin=await rootValid(request,env),starAdmin=!rootAdmin&&await sessionValid(request,db);
+  const admin=rootAdmin||starAdmin;
+  // An authenticated administrator always sees the existing administrator's pet profile.
+  const user=admin?await adminOwner(db):await hobbyUserFromRequest(request,db);
   const setting=await db.prepare("SELECT value FROM pet_settings WHERE key='enabled'").first();
   const enabled=setting?.value!=="0";
   const rawRules=await db.prepare("SELECT value FROM pet_settings WHERE key='rules'").first();
@@ -86,7 +96,7 @@ export async function onRequest({request,env}){
    if(action==="state"){
     const row=user?await profile(db,user.id):null;
     return response({enabled,rules,user:user?{id:user.id,name:user.display_name,adminOwner:!!user.adminOwner}:null,state:row?safeState(JSON.parse(row.state),now,rules):null,hidden:!!row?.hidden,
-      shared:await getShared(db,now,rules),admin});
+      shared:await getShared(db,now,rules),admin,adminAuth:rootAdmin?"root":starAdmin?"star":null,rootConfigured:rootConfigured(env)});
    }
    if(action==="rank"){
     if(!enabled)fail("disabled",503);

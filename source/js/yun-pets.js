@@ -104,13 +104,42 @@ function downloadJson(value,filename){const u=URL.createObjectURL(new Blob([JSON
 function render(){
  document.documentElement.lang=lang==="zh"?"zh-CN":lang;all("[data-i]").forEach(n=>n.textContent=t(n.dataset.i));$("language").value=lang;
  const r=rules(); for(const e of all('[data-i="adoptRule"]'))e.textContent=t("adopt")+" · "+t("coins")+" "+r.adoptCost+" · "+t("pets")+" "+r.maxPets;for(const e of all('[data-i="breedRule"]'))e.textContent=t("breed")+" · "+t("level")+" ≥"+r.breedLevel+" · "+t("health")+" ≥"+r.breedHealth+" · "+t("energy")+" ≥"+r.breedEnergy+" · "+r.breedCost+" "+t("coins");for(const e of all('[data-i="visitRule"]'))e.textContent=t("visitReward")+" / "+(r.visitsDaily||"∞");for(const e of all('[data-i="sharedTip"]'))e.textContent=t("shared")+" · "+(r.sharedDaily||"∞")+" / "+t("daily");
- $("account").textContent=data.user?.adminOwner?t("admin"):data.user?data.user.name+" · "+t("logout"):t("login");$("coins").textContent=data.state?.coins??"—";$("pet-count").textContent=(data.state?.pets.length??0)+"/"+rules().maxPets;$("streak").textContent=data.state?.stats.streak??"—";$("admin-tab").hidden=!data.admin;if(!data.admin){adminRows=[];adminProfile=null;if($("admin-profile-dialog").open)$("admin-profile-dialog").close();$("admin-profile-json").value="";$("profile-fields").replaceChildren();if(tab==="admin")selectTab("home");}
+ $("admin-login").textContent=data.admin?t("admin"):t("adminLogin");$("admin-signout").hidden=!data.admin;$("root-submit").disabled=!data.rootConfigured;$("root-status").textContent=t(data.rootConfigured?"rootReady":"root_unconfigured");$("account").textContent=data.user?.adminOwner?(data.adminAuth==="root"?"Root":t("admin")):data.user?data.user.name+" · "+t("logout"):t("login");$("coins").textContent=data.state?.coins??"—";$("pet-count").textContent=(data.state?.pets.length??0)+"/"+rules().maxPets;$("streak").textContent=data.state?.stats.streak??"—";$("admin-tab").hidden=!data.admin;if(!data.admin){adminRows=[];adminProfile=null;if($("admin-profile-dialog").open)$("admin-profile-dialog").close();$("admin-profile-json").value="";$("profile-fields").replaceChildren();if(tab==="admin")selectTab("home");}
  paint($("hero-pet"),pet()||{species:"fox"});drawHome();drawShop();drawShared();drawRank();drawAchievements();drawGallery();drawAdmin();drawSpecies();
 }
 function selectTab(k){if(k==="admin"&&!data.admin)k="home";tab=k;all("[data-pane]").forEach(n=>n.hidden=n.dataset.pane!==k);all("[data-tab]").forEach(n=>n.classList.toggle("selected",n.dataset.tab===k));if(k==="social")run(loadRank);if(k==="admin")run(loadAdmin);}
 async function auth(kind){const form=$("auth-form");if(kind!=="logout"&&!form.reportValidity())return;await run(async()=>{const r=await fetch("/api/hobby-account?action="+kind,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(kind==="logout"?{}:{username:$("username").value,password:$("password").value})});const j=await r.json();if(!r.ok||j.error)throw Error("auth_error");$("password").value="";$("auth-dialog").close();visiting=null;await refresh();message("success");});}
+async function starAuth(kind,password){
+ const r=await fetch("/api/star-admin?action="+kind,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(kind==="login"?{password}:{})});
+ if(!r.ok)throw Error(r.status===429?"root_rate":"root_bad_password");
+}
+async function adminAuth(kind){
+ const f=$("admin-login-form");
+ if(kind!=="logout"&&!f.reportValidity())return;
+ await run(async()=>{
+  const input=$("admin-password"),password=input.value;input.value="";
+  if(kind==="root")await api("root-login",{password});
+  else if(kind==="star")await starAuth("login",password);
+  else{
+   await api("root-logout",{});
+   // If both administrator cookies exist, clear both so logout really leaves management.
+   if(data.admin) {
+    const state=await api("state");
+    if(state.adminAuth==="star")await starAuth("logout");
+   }
+  }
+  visiting=null;rank=[];await refresh();$("admin-login-dialog").close();
+  if(kind!=="logout"&&!data.admin)throw Error("root_session_missing");
+  if(kind==="logout")selectTab("home");
+  message("success");
+ });
+}
+$("admin-login").onclick=()=>open("admin-login-dialog");
+$("admin-login-form").onsubmit=e=>{e.preventDefault();adminAuth("root");};
+$("star-submit").onclick=()=>adminAuth("star");
+$("admin-signout").onclick=()=>adminAuth("logout");
 $("language").onchange=e=>{lang=e.target.value;localStorage.setItem("yun-pet-language",lang);render();};
-$("account").onclick=()=>{if(!stateReady)return run(refresh);if(data.user?.adminOwner){location.href="/stars/admin/";return;}return data.user?auth("logout"):open("auth-dialog");};$("auth-form").onsubmit=e=>{e.preventDefault();auth("login");};$("register").onclick=()=>auth("register");
+$("account").onclick=()=>{if(!stateReady)return run(refresh);if(data.user?.adminOwner){open("admin-login-dialog");return;}return data.user?auth("logout"):open("auth-dialog");};$("auth-form").onsubmit=e=>{e.preventDefault();auth("login");};$("register").onclick=()=>auth("register");
 all("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).close());all("[data-tab]").forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
 $("adopt-hero").onclick=$("adopt-more").onclick=adoption;$("daily-hero").onclick=()=>act("daily");
 $("adopt-form").onsubmit=e=>{e.preventDefault();act("adopt",{species:selectedSpecies,name:$("pet-name").value},()=>$("adopt-dialog").close());};

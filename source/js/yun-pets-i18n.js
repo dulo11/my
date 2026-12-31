@@ -1,4 +1,13 @@
 const rows={
+adminLogin:"管理员登录|Admin sign-in|Đăng nhập quản trị|เข้าสู่ระบบผู้ดูแล|Log masuk pentadbir",
+starLogin:"星空管理员登录|Star admin sign-in|Quản trị Sao|ผู้ดูแลดวงดาว|Pentadbir Bintang",
+starManage:"星空管理|Star administration|Quản lý Sao|จัดการดวงดาว|Pengurusan Bintang",
+rootReady:"使用 Root 密码或本域名星空管理员密码。|Use the Root or Star admin password.|Dùng mật khẩu Root hoặc quản trị Sao.|ใช้รหัส Root หรือผู้ดูแลดวงดาว|Guna kata laluan Root atau Bintang.",
+root_unconfigured:"Root 尚未配置，可使用星空管理员登录。|Root is not configured. Use Star admin sign-in.|Root chưa cấu hình.|ยังไม่ได้ตั้งค่า Root|Root belum dikonfigurasi.",
+root_bad_password:"密码错误或管理员未初始化。|Wrong password or admin unavailable.|Sai mật khẩu.|รหัสผ่านไม่ถูกต้อง|Kata laluan salah.",
+root_rate:"尝试过多，请稍后再试（最长15分钟）。|Too many attempts. Try again in 15 minutes.|Thử lại sau 15 phút.|ลองใหม่ใน 15 นาที|Cuba lagi dalam 15 minit.",
+root_session_missing:"登录会话未生效，请在当前域名重新登录。|Session unavailable. Sign in again on this domain.|Vui lòng đăng nhập lại.|โปรดเข้าสู่ระบบอีกครั้ง|Sila log masuk semula.",
+
 gallery:"形态图鉴|Form gallery|Bộ sưu tập hình dạng|แกลเลอรีร่าง|Galeri bentuk",galleryHint:"预览所有成长形态，不会改变真实宠物数据。|Preview forms without changing your pets.|Xem trước mà không thay đổi thú cưng.|ดูตัวอย่างโดยไม่เปลี่ยนสัตว์เลี้ยง|Pratonton tanpa mengubah haiwan anda.",
 guardian_passive:"照顾恢复加成|Care bonus|Tăng hồi phục|โบนัสฟื้นฟู|Bonus jagaan",dreamer_passive:"互动亲密度加成|Bond bonus|Tăng gắn bó|โบนัสผูกพัน|Bonus keakraban",wanderer_passive:"探险金币加成|Adventure coin bonus|Thưởng xu khám phá|โบนัสเหรียญผจญภัย|Bonus syiling jelajah",
 evolution:"幻灵进化|Spirit evolution|Tiến hóa linh thú|วิวัฒนาการภูต|Evolusi roh",

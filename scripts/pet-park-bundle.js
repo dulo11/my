@@ -12,6 +12,6 @@ function build(root) {
  return parts.join('\n');
 }
 if (typeof hexo!=='undefined') hexo.extend.generator.register('pet-park-bundle',function(){
- return {path:'js/pet-park-hd-v2.js',data:build(hexo.base_dir)};
+ return {path:'js/pet-park-hd-v3.js',data:build(hexo.base_dir)};
 });
 if (typeof module!=="undefined") module.exports=build;

@@ -15,3 +15,10 @@
 - 管理可调整成长天数、条件、概率、路线奖励、价格及个人数据。无需新的 D1 绑定，无 cron，不增加视频或图片中转；保留原账户与游戏资料。
 - 参考项目（仅功能思路，未直接复制源码、素材或专有角色）：https://github.com/iamwillie/companion （MIT）；https://github.com/Jess2Jes/Virtual-Pet-Game （MIT）。
 - 验证：node --test tests/pet-game.test.mjs tests/pet-admin.test.mjs tests/pet-evolution.test.mjs
+
+## 独立 Root 管理登录
+- 在 Cloudflare Pages 项目「设置 → 变量和密钥」的生产环境增加 **Secret** `PET_ROOT_PASSWORD`。由站长自行设置 12～512 字符、足够随机的独立密码。重新部署后才生效。不得填入 Git 仓库、前端 JS 或公开文本变量。
+- 打开 /pets/，点「管理员登录」，输入密码后点 Root；也可以直接输入原星空密码并选择「星空管理员登录」。无需普通用户注册。
+- 两种管理员登录共用 D1 的 `pet_settings.admin_owner_id`，原宠物、金币、经验、物品原样保留。有普通会话同时存在时，管理员身份优先；退出管理员后恢复普通会话。
+- Root 仅授权宠物 API，不能授权星空或其它站点功能。使用独立的 HTTPS、HttpOnly、host-only 会话；两域名需要各登录一次。有效期 30 天，可退出撤销。更换密码后旧密码所签发的会话失效（请勿重复使用旧密码）。同一来源 IP 15 分钟最多 8 次登录尝试。
+- 无需另建 D1 或 KV。现有 WISH_DB 自动新增 `pet_root_sessions` 与 `pet_root_attempts` 两张表，无数据迁移。Root 未配置时安全禁用，星空登录继续工作。
