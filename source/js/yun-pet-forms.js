@@ -1,4 +1,4 @@
-import {illustrate} from "./yun-illustrations.js?v=8";
+import {illustrate} from "./yun-illustrations.js?v=9";
 import {spiritArt} from "./yun-spirit-art.js?v=8";
 // Original layered CSS character artwork. All character data is allowlisted.
 const species=["cat","dog","rabbit","fox","penguin","dragon"],palettes=["amber","snow","lavender","mint","rose","midnight"],looks=["feminine","masculine"],routes=["guardian","dreamer","wanderer"];

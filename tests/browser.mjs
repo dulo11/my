@@ -81,6 +81,32 @@ try{
  await page.evaluate(()=>window.FoxModel.canvas.dispatchEvent(new Event('webglcontextlost')));
  assert.match(await page.evaluate(()=>window.FoxModel.backend),/^Canvas/);
  assert.equal(await page.locator('#stage canvas').count(),1);
+ // Exercise the real room components with an awakened fox, without a player save.
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.route('**/js/pet-park-hd-*.js*',route=>route.fulfill({contentType:'application/javascript',body:'// isolated room'}));
+ await go('/pets/');
+ await page.evaluate(async()=>{
+  localStorage.setItem('yun-render-v1','fox');
+  localStorage.setItem('yun-fox-tail-v3','hidden');
+  const {paintForm}=await import('/js/yun-pet-forms.js');
+  const {renderMotion}=await import('/js/yun-pet-motion.js');
+  const fox={species:'fox',look:'feminine',unlocked:2,form:'humanoid',growth:{stage:4}};
+  renderMotion(fox,'zh');
+  window.paintFallback=()=>paintForm(document.querySelector('#active-pet'),fox,x=>x,{});
+ });
+ await page.waitForSelector('.using-fox-rig .fox-rig-host canvas',{state:'attached'});
+ await page.evaluate(()=>window.paintFallback());
+ await page.waitForSelector('#active-pet .has-illustration',{state:'attached'});
+ assert.equal(await page.isVisible('#active-pet .spirit-hd'),false);
+ assert.match(await page.textContent('#pet-render-status'),/V3/);
+ assert.equal(await page.inputValue('#fox-tail-state'),'hidden');
+ await page.selectOption('#pet-render','interactive');
+ assert.equal(await page.locator('.fox-rig-host').count(),0);
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#active-pet')).display!=='none'),true);
+ await page.selectOption('#pet-render','fox');
+ await page.waitForSelector('.using-fox-rig .fox-rig-host canvas',{state:'attached'});
+ assert.equal(await page.locator('.fox-rig-host canvas').count(),1);
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#active-pet')).display),'none');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);console.log('PASS browser: pet Root session, V3 tails and Canvas fallback, admin setup/reload/login, wishes/comments/likes/moderation, eight themes, 44 tools, regex timeout, file hash, WebP resize, mobile layout; no page JS errors');
 }finally{await browser.close();server.close()}

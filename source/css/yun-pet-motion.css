@@ -4,7 +4,7 @@
 #room-scene[data-motion=on]:focus-visible{outline:3px solid #9673cd;outline-offset:3px}
 #room-scene .ys-eye,#room-scene .ys-head{transition:translate .19s ease-out}
 #room-scene[data-motion=lite] #active-pet *{animation:none!important}
-#room-scene.using-live #active-pet{visibility:hidden}
+#room-scene.using-live #active-pet{display:none}
 .yun-live-canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;max-width:100%;object-fit:contain;pointer-events:none;z-index:4}
 .yun-heart{position:absolute;top:27%;left:65%;font:bold 26px system-ui;color:#ff729b;text-shadow:0 1px 3px white;animation:yunHeart .94s ease-out forwards;z-index:5;pointer-events:none}
 @keyframes yunHeart{0%{transform:scale(.5)}45%{transform:translateY(-15px) scale(1.25)}100%{transform:translateY(-44px);opacity:0}}
@@ -12,7 +12,7 @@
 @keyframes yunDust{to{background-position:0 -89px,20px -89px}}
 .fox-rig-host{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:4}
 .fox-rig-host canvas{width:100%;height:100%;object-fit:contain;pointer-events:none}
-#room-scene.using-fox-rig #active-pet{visibility:hidden}
+#room-scene.using-fox-rig #active-pet{display:none}
 #room-scene.using-fox-rig .fox-rig-host{pointer-events:auto}
 #fox-lab-link{font-size:.78rem;color:#70519a;white-space:nowrap}
 #pet-motion-bar:not([hidden]){flex-wrap:wrap}

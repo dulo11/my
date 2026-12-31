@@ -1,6 +1,6 @@
 import {mountFoxRig} from "./yun-fox-rig.js?v=2";
-import {mountSeamlessFox} from "./yun-fox-seamless.js?v=5";
-import {displayLabel} from "./yun-illustrations.js?v=8";
+import {mountSeamlessFox} from "./yun-fox-seamless.js?v=6";
+import {displayLabel} from "./yun-illustrations.js?v=9";
 // Model keys are species/look/stage, e.g. fox/feminine/4.
 // Only same-origin, administrator-installed assets are loaded.
 const labels={

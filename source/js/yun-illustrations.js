@@ -46,5 +46,5 @@ export function illustrate(container,frame,kind,title,p){
 }
 export function displayLabel(){
  const root=document.getElementById('room-scene'),status=document.getElementById('pet-render-status');
- if(root.dataset.motion==='on'&&root.dataset.chibi!=='true'&&!root.classList.contains('using-live')&&root.querySelector('.has-illustration')&&document.getElementById('pet-render').value!=='live')status.textContent=label(0);
+ if(root.dataset.motion==='on'&&root.dataset.chibi!=='true'&&!root.classList.contains('using-live')&&!root.classList.contains('using-fox-rig')&&root.querySelector('.has-illustration')&&document.getElementById('pet-render').value!=='live')status.textContent=label(0);
 }

@@ -74,7 +74,7 @@ function software(canvas,body,tail){const c=canvas.getContext('2d'),paint=cv(bod
 export const mountSeamlessFox=async(host,options={})=>{
  const [body,tail]=await Promise.all(['body','tail'].map(n=>image('/images/spirits/fox-rig/'+n+'.webp')));let canvas=cv(SIZE,SIZE),renderer;
  try{renderer=webgl(canvas,body,tail)}catch(e){console.warn('Fox fallback',e);canvas=cv(SIZE,SIZE);renderer=software(canvas,body,tail)}host.append(canvas);canvas.setAttribute('aria-label','九尾狐娘连续网格角色');
- const s={t:0,gx:0,gy:0,energy:0,mode:MODES.includes(options.mode)?options.mode:'idle',tail:TAIL_STATES.includes(options.tail)?options.tail:'expand',amp:1,speed:1,motion:true,spread:1,alpha:1};let chains=createTailState(),last=0,frame=0,dead=false,paused=false,visible=true,tx=0,ty=0;const mq=matchMedia('(prefers-reduced-motion: reduce)');
+ const s={t:0,gx:0,gy:0,energy:0,mode:MODES.includes(options.mode)?options.mode:'idle',tail:TAIL_STATES.includes(options.tail)?options.tail:'expand',amp:1,speed:1,motion:true,spread:1,alpha:1};if(s.tail==='hidden')s.alpha=s.spread=0;let chains=createTailState(),last=0,frame=0,dead=false,paused=false,visible=true,tx=0,ty=0;const mq=matchMedia('(prefers-reduced-motion: reduce)');
  function fallback(){
   if(dead||!renderer.backend.startsWith('WebGL'))return;
   const next=cv(SIZE,SIZE);
