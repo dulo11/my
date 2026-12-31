@@ -10,17 +10,77 @@ async function call(action,method='GET',data){
  let j;try{j=await r.json()}catch{throw Error('接口返回异常，请检查部署')}
  if(!r.ok)throw Error(j.error||'请求失败');return j;
 }
-function resize(){w=c.width=box.clientWidth;h=c.height=box.clientHeight;stars=Array.from({length:innerWidth<768?90:190},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random()*1.8+.4,p:Math.random()*7}));paint()}
-function shoot(n){if(reduced.matches)return;for(let i=0;i<n;i++)meteors.push({x:Math.random()*w*.7,y:Math.random()*h*.5,v:5+Math.random()*5})}
+// Cache the landscape and dust. Only bright stars and meteors animate.
+const backdrop=document.createElement('canvas');
+function landscape(){
+ backdrop.width=c.width;backdrop.height=c.height;
+ const b=backdrop.getContext('2d');b.scale(c.width/w,c.height/h);
+ let seed=8421;
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const bg=b.createLinearGradient(0,0,0,h);
+ ['#050929','#122354','#343b84','#9866ac','#ffb89a'].forEach((color,i)=>bg.addColorStop([0,.36,.65,.84,1][i],color));
+ b.fillStyle=bg;b.fillRect(0,0,w,h);
+ function haze(x,y,r,color){
+  const g=b.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');b.fillStyle=g;b.fillRect(x-r,y-r,2*r,2*r);
+ }
+ b.globalCompositeOperation='lighter';
+ const scale=Math.min(w,h);
+ for(let i=0;i<440;i++){
+  const u=rand(),x=u*w,y=h*(.78-.72*u+.054*Math.sin(u*6))+(rand()+rand()-1)*scale*.28;
+  haze(x,y,scale*(.016+.145*rand()),['#477cff0c','#b45aff0b','#42bcff09','#f298ff09'][i%4]);
+ }
+ for(let i=0;i<(galaxy?10500:3200);i++){
+  const u=rand(),x=u*w,band=rand()<(galaxy?.84:.55);
+  const y=band?h*(.78-.72*u+.054*Math.sin(u*6))+(rand()+rand()-1)*scale*.24:rand()*h;
+  const r=.2+rand()**5*.8;b.fillStyle='rgba(199,224,255,'+(.09+rand()*.52)+')';b.fillRect(x,y,r,r);
+ }
+ const mx=w*.21,my=h*.18,mr=Math.min(22,scale*.047);
+ haze(mx,my,mr*5,'#8dbbff50');haze(mx,my,mr*2,'#ffe6ab55');
+ b.globalCompositeOperation='source-over';b.fillStyle='#fff5dc';
+ b.save();b.translate(mx,my);b.rotate(-.55);b.beginPath();b.arc(0,0,mr,-Math.PI/2,Math.PI/2,true);b.bezierCurveTo(-mr*.67,mr*.58,-mr*.67,-mr*.58,0,-mr);b.fill();b.restore();
+ for(let j=0;j<3;j++){
+  b.fillStyle=['#48437c','#252953','#0b1233'][j];b.beginPath();b.moveTo(0,h);
+  for(let x=0;x<=w;x++){
+   const u=x/w,y=h*(.85+j*.051+.055*Math.sin(u*3.14)+.023*Math.sin(u*13+j*3)+.014*Math.cos(u*24+j)+.006*Math.sin(u*82)+rand()*.006);
+   b.lineTo(x,y);
+   if(j===2&&rand()<.27){const a=scale*(.008+.049*rand())*(.4+Math.abs(u-.5)*2);b.lineTo(x+a*.14,y-a);b.lineTo(x+a*.28,y)}
+  }
+  b.lineTo(w,h);b.fill();
+ }
+}
+function resize(){
+ w=Math.max(1,box.clientWidth);h=Math.max(1,box.clientHeight);
+ const d=Math.min(devicePixelRatio||1,2);
+ c.width=Math.round(w*d);c.height=Math.round(h*d);ctx.setTransform(c.width/w,0,0,c.height/h,0,0);
+ stars=Array.from({length:w<768?76:145},()=>({x:Math.random()*w,y:Math.random()*h*.81,r:Math.random()**3*1.55+.45,p:Math.random()*7}));
+ landscape();paint()
+}
+function shoot(n){
+ if(reduced.matches||document.body.dataset.yunPowerSave==='true')return;
+ for(let i=0;i<n&&meteors.length<45;i++)meteors.push({x:Math.random()*w*.7,y:Math.random()*h*.52,v:5+Math.random()*5,delay:i*4});
+}
+function sparkle(x,y,r,color){
+ ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r*.64,0,7);ctx.fill();
+ if(r<1.55)return;
+ ctx.save();ctx.translate(x,y);ctx.beginPath();
+ for(let k=0;k<4;k++){ctx.lineTo(0,-r*2.6);ctx.lineTo(r*.32,-r*.32);ctx.rotate(Math.PI/2)}
+ ctx.closePath();ctx.fill();ctx.restore()
+}
 function paint(){
- ctx.clearRect(0,0,w,h);
- // Include the sky in exported PNGs, not just transparent stars.
- const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#090d27');bg.addColorStop(1,'#273d77');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
- if(galaxy){const g=ctx.createRadialGradient(w*.5,h*.5,1,w*.5,h*.5,w*.6);g.addColorStop(0,'#795aaf88');g.addColorStop(1,'#0000');ctx.fillStyle=g;ctx.fillRect(0,0,w,h)}
- for(const s of stars){ctx.fillStyle='rgba(240,240,255,'+(.35+.6*Math.abs(Math.sin(t*.01+s.p)))+')';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}
- for(const m of meteors){ctx.strokeStyle='#cfe9ff';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(m.x,m.y);ctx.lineTo(m.x-70,m.y-35);ctx.stroke();m.x+=m.v;m.y+=m.v*.5}
- meteors=meteors.filter(m=>m.x<w+80&&m.y<h+80);
- for(const a of wishes){ctx.fillStyle='#ffe5a1';ctx.font='20px sans-serif';ctx.fillText('✦',a.x*w,a.y*h)}
+ ctx.drawImage(backdrop,0,0,w,h);
+ for(const s of stars){ctx.globalAlpha=.48+.5*Math.abs(Math.sin(t*.022+s.p));sparkle(s.x,s.y,s.r,'#f0f7ff')}
+ ctx.globalAlpha=1;
+ for(const m of meteors){
+  if(m.delay-- > 0)continue;
+  const trail=ctx.createLinearGradient(m.x-86,m.y-43,m.x,m.y);
+  trail.addColorStop(0,'#98eaff00');trail.addColorStop(1,'#fff');
+  ctx.strokeStyle=trail;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(m.x,m.y);ctx.lineTo(m.x-86,m.y-43);ctx.stroke();
+  sparkle(m.x,m.y,1.65,'white');m.x+=m.v;m.y+=m.v*.5
+ }
+ meteors=meteors.filter(m=>m.x<w+90&&m.y<h+45);
+ ctx.shadowColor='#ffb637';ctx.shadowBlur=12;
+ for(const a of wishes)sparkle(a.x*w,a.y*h,4.2,'#ffe498');
+ ctx.shadowBlur=0;
 }
 let frameId=null;
 function frame(){frameId=null;if(document.hidden)return;t++;paint();schedule()}
@@ -60,7 +120,7 @@ async function loadComments(a,ticket){
 }
 $('comments-more').onclick=()=>{if(selected)loadComments(selected,detailRequest);};
 c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const a=wishes.map(v=>({v,d:Math.hypot(v.x*w-x,v.y*h-y)})).sort((a,b)=>a.d-b.d)[0];if(a&&a.d<24)openStar(a.v);else{stars.push({x,y,r:3,p:1});if(stars.length>300)stars.shift();paint()}});
-$('meteor').onclick=()=>shoot(25);$('galaxy').onclick=()=>{galaxy=!galaxy;paint()};$('reload').onclick=()=>load(true);$('more').onclick=()=>load();
+$('meteor').onclick=()=>shoot(25);$('galaxy').onclick=()=>{galaxy=!galaxy;$('galaxy').setAttribute('aria-pressed',String(galaxy));landscape();paint()};$('reload').onclick=()=>load(true);$('more').onclick=()=>load();
 $('send').onclick=async()=>{const content=$('wish').value.trim(),nickname=$('nickname').value.trim();if(content.length<1)return status('请至少输入一个字');$('send').disabled=true;try{const j=await call('wish','POST',{content,nickname});wishes.unshift(j.item);remember();renderList();$('wish').value='';shoot(18);status('许愿成功！已保存到共享数据库')}catch(e){status(e.message)}finally{$('send').disabled=!config.wishEnabled}};
 $('star-like').onclick=async()=>{if(!selected)return;const target=selected;$('star-like').disabled=true;try{const j=await call('like','POST',{wishId:target.id});target.likes=j.likes;remember();if(selected?.id===target.id)$('star-time').textContent=new Date(target.created_at).toLocaleString()+' · ❤️ '+j.likes}catch(e){status(e.message)}finally{$('star-like').disabled=!config.likeEnabled}};
 $('comment-send').onclick=async()=>{if(!selected)return;const target=selected,content=$('comment-text').value.trim();if(content.length<1)return status('留言请至少输入一个字');$('comment-send').disabled=true;try{await call('comment','POST',{wishId:target.id,content,nickname:$('nickname').value});if(selected?.id===target.id){$('comment-text').value='';await openStar(target)}status('留言成功')}catch(e){status(e.message)}finally{$('comment-send').disabled=!config.commentEnabled}};
